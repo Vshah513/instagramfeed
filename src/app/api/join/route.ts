@@ -24,6 +24,6 @@ export async function POST(req: Request) {
   if (!p.joinedAt) {
     await db.update(people).set({ name, joinedAt: new Date() }).where(eq(people.id, p.id));
   }
-  await signInGuest(p.id, tokenHash);
+  await signInGuest(p.id, body.token);
   return json({ joined: true });
 }

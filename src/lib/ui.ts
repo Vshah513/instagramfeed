@@ -6,9 +6,11 @@ import type { Frame } from "./optimistic";
 export type Flight = { postId: string; frame: Frame; ratio: Ratio; from: { left: number; top: number; width: number; height: number } };
 type Ui = {
   editing: string | null; viewing: string | null; flight: Flight | null;
-  clean: boolean; igDark: boolean;
+  clean: boolean;
+  /** null follows the phone's own light or dark setting. */
+  igDark: boolean | null;
 };
-let ui: Ui = { editing: null, viewing: null, flight: null, clean: false, igDark: false };
+let ui: Ui = { editing: null, viewing: null, flight: null, clean: false, igDark: null };
 const first = ui;
 const listeners = new Set<() => void>();
 export const setUi = (p: Partial<Ui>) => { ui = { ...ui, ...p }; listeners.forEach((l) => l()); };
@@ -21,5 +23,6 @@ export function useMedia(query: string) {
     () => matchMedia(query).matches, () => false,
   );
 }
+export const useIgDark = () => { const system = useMedia("(prefers-color-scheme: dark)"); return useUi().igDark ?? system; };
 export const useWide = () => useMedia("(min-width: 1024px)");
 export const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch { /* not supported */ } };

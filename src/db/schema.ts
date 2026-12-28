@@ -37,6 +37,8 @@ export const posts = pgTable("posts", {
   source: text({ enum: ["planned", "instagram"] }).notNull().default("planned"),
   igId: text("ig_id").unique(),
   permalink: text(),
+  /** How many photos the live post has. Only its cover is copied here. */
+  igSlides: integer("ig_slides"),
   /** Ideas live only in the workshop. Trying one on makes it a draft, which puts it in the grid. */
   status: text({ enum: ["idea", "draft", "ready", "posted"] }).notNull().default("idea"),
   caption: text().notNull().default(""),

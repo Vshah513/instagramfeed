@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import type { Post } from "@/lib/optimistic";
 import { act, useProof } from "@/lib/store";
-import { setUi, useUi } from "@/lib/ui";
+import { setUi, useIgDark } from "@/lib/ui";
 import { Discussion } from "../discussion";
 import { FOLD } from "../editor/editor";
 import { Bubble, Heart, Save, Send } from "../icons";
@@ -18,13 +18,15 @@ export function PostViewer({ post }: { post: Post | undefined }) {
 }
 function Body({ post }: { post: Post }) {
   const { state, isOwner, photo } = useProof();
-  const { igDark } = useUi();
+  const igDark = useIgDark();
   const [slide, setSlide] = useState(0);
   const [more, setMore] = useState(false);
   const p = state.profile;
   const planned = post.source === "planned";
   const first = photo.get(post.slides[0]?.photoId);
-  const shape = planned || !first ? RATIO[post.ratio] : Math.max(0.75, Math.min(1.91, first.width / first.height));
+  // A synced copy has its own shape; anything planned here keeps the crop you chose.
+  const shape = first?.addedBy !== "instagram" ? RATIO[post.ratio] : Math.max(0.75, Math.min(1.91, first.width / first.height));
+  const total = Math.max(post.slides.length, post.igSlides ?? 0);
   const long = post.caption.length > FOLD || post.caption.includes("\n");
   const cut = post.caption.split("\n")[0].slice(0, FOLD).trimEnd();
   return (
@@ -43,7 +45,7 @@ function Body({ post }: { post: Post }) {
               </div>
             ))}
           </div>
-          {post.slides.length > 1 && <span className="num absolute top-3 right-3 rounded-full bg-black/65 px-2.5 py-1 text-[12px] text-white">{slide + 1}/{post.slides.length}</span>}
+          {total > 1 && <span className="num absolute top-3 right-3 rounded-full bg-black/65 px-2.5 py-1 text-[12px] text-white">{slide + 1}/{total}</span>}
         </div>
         <div className="relative flex items-center gap-4 px-3 pt-3 pb-2" aria-hidden="true">
           <Heart size={25} /><Bubble size={24} /><Send size={23} /><Save size={24} className="ml-auto" />
@@ -56,6 +58,7 @@ function Body({ post }: { post: Post }) {
       <div className="flex flex-wrap gap-2">
         {planned && <Button tone="solid" onClick={() => setUi({ viewing: null, editing: post.id })}>{isOwner ? "Edit post" : "Suggest changes"}</Button>}
         {isOwner && <Button onClick={() => void act({ type: "updatePost", postId: post.id, pinned: !post.pinned })}>{post.pinned ? "Unpin" : "Pin to top"}</Button>}
+        {post.permalink && <a href={post.permalink} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full bg-sunk px-5 text-[15px] font-medium">Open on Instagram</a>}
         {isOwner && !planned && <Button onClick={() => { void act({ type: "updatePost", postId: post.id, hidden: true }); setUi({ viewing: null }); }}>Hide in preview</Button>}
         {isOwner && planned && post.status !== "posted" && <Button onClick={() => { void act({ type: "updatePost", postId: post.id, status: "idea" }); setUi({ viewing: null }); }}>Take off the feed</Button>}
       </div>

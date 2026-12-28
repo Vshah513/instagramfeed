@@ -2,10 +2,10 @@
 import { useMemo, useState } from "react";
 import { feedOf, type Highlight } from "@/lib/optimistic";
 import { act, makeId, useProof } from "@/lib/store";
-import { setUi, useUi } from "@/lib/ui";
+import { setUi, useIgDark, useUi } from "@/lib/ui";
 import { Eye, Glyph, Grid as GridIcon, Moon, Plus, Reel, Sun, Tagged } from "../icons";
 import { ImportButton } from "../photo-picker";
-import { Framed, IconButton, cx } from "../ui";
+import { Framed, GridCrop, IconButton, cx } from "../ui";
 import { HighlightEditor } from "./highlight-editor";
 import { ProfileEditor } from "./profile-editor";
 import { ProfileGrid } from "./grid";
@@ -15,10 +15,12 @@ const short = (n: number) =>
 
 export function Replica() {
   const { state, isOwner } = useProof();
-  const { clean, igDark } = useUi();
+  const { clean } = useUi();
+  const igDark = useIgDark();
   const [editing, setEditing] = useState(false);
   const [highlight, setHighlight] = useState<Highlight | "new" | null>(null);
   const posts = useMemo(() => feedOf(state), [state]);
+  const hidden = state.posts.filter((x) => x.hidden);
   const p = state.profile;
   const planned = posts.filter((x) => x.source === "planned" && x.status !== "posted").length;
   const count = p.postCount !== null ? p.postCount + planned : posts.length;
@@ -82,6 +84,17 @@ export function Replica() {
       </div>
       <ProfileGrid posts={posts} />
 
+      {isOwner && !clean && hidden.length > 0 && (
+        <section aria-label="Hidden posts" className="px-4 pt-6 text-center text-(--ig-dim)">
+          <p className="mb-3">{hidden.length === 1 ? "One post is hidden here. Tap it to bring it back." : `${hidden.length} posts are hidden here. Tap one to bring it back.`}</p>
+          <ul className="flex flex-wrap justify-center gap-1.5">
+            {hidden.map((x) => (
+              <li key={x.id}><button type="button" aria-label="Show this post again" onClick={() => void act({ type: "updatePost", postId: x.id, hidden: false })}
+                className="relative block h-16 w-12 overflow-hidden rounded-[6px] bg-(--ig-empty) opacity-60">{x.slides[0] && <GridCrop frame={x.slides[0]} ratio={x.ratio} />}</button></li>
+            ))}
+          </ul>
+        </section>
+      )}
       {isOwner && !clean && !state.instagram?.connected && (
         <div className="px-4 py-7 text-center text-(--ig-dim)">
           <p className="mx-auto mb-3 max-w-[34ch]">Want the rest of your feed here? Add posts you&apos;ve already shared, newest last.</p>

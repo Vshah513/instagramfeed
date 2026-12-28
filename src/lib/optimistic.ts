@@ -23,7 +23,7 @@ export function predict(s: State, a: Action): State {
         ...s,
         posts: [{
           id: a.id, source: "planned", status: "idea", caption: a.caption, notes: "", ratio: "4:5", takenAt: null,
-          permalink: null, pinned: false, hidden: false, credits: [], slides: a.photoIds.map(frame), alternates: [],
+          permalink: null, igSlides: null, pinned: false, hidden: false, credits: [], slides: a.photoIds.map(frame), alternates: [],
           comments: [], reactions: [],
         }, ...s.posts],
       };
@@ -73,6 +73,17 @@ export function predict(s: State, a: Action): State {
         slides: p.slides.length > 1 || p.slides[0]?.photoId !== a.photoId ? p.slides.filter((x) => x.photoId !== a.photoId) : p.slides,
         alternates: p.alternates.filter((x) => x.photoId !== a.photoId),
       }));
+    case "linkPost": {
+      const live = s.posts.find((p) => p.id === a.instagramPostId);
+      if (!live) return s;
+      return {
+        ...s,
+        posts: s.posts.filter((p) => p !== live).map((p) => (p.id === a.postId ? {
+          ...p, source: "instagram" as const, status: "posted" as const, takenAt: live.takenAt, permalink: live.permalink,
+          igSlides: live.igSlides, caption: live.caption || p.caption, pinned: live.pinned,
+        } : p)),
+      };
+    }
     case "deletePost": return { ...s, posts: s.posts.filter((p) => p.id !== a.postId) };
     case "updateProfile": {
       const { type: _type, ...set } = a;

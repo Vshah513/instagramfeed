@@ -73,6 +73,8 @@ export const action = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("removeFromPost"), postId: id, photoId: id }),
   z.object({ type: z.literal("deletePost"), postId: id }),
+  /** This planned post is that live one. */
+  z.object({ type: z.literal("linkPost"), postId: id, instagramPostId: id }),
   z.object({
     type: z.literal("updateProfile"),
     username: z.string().max(30).optional(),

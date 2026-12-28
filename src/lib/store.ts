@@ -28,6 +28,14 @@ function accept(next: State) {
   serverText = text; server = next;
 }
 
+/** Private photos and plans mustn't stay readable on a device that's no longer signed in. */
+const wipeSaved = () => { if (typeof caches !== "undefined") void caches.keys().then((ks) => ks.forEach((k) => void caches.delete(k))).catch(() => {}); };
+function leave() { wipeSaved(); server = null; serverText = ""; emit({ signedOut: true }); }
+export async function signOut() {
+  await fetch("/api/session", { method: "DELETE" }).catch(() => null);
+  leave();
+}
+
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export function toast(text: string, tone: "good" | "bad" = "good") {
   clearTimeout(toastTimer);
@@ -40,13 +48,13 @@ export async function refresh(open = false) {
   const started = seq;
   try {
     const res = await fetch(`/api/state${open ? "?open" : ""}`, { cache: "no-store" });
-    if (res.status === 401) return emit({ signedOut: true });
+    if (res.status === 401) return leave();
     if (!res.ok) throw new Error();
     const next = (await res.json()) as State;
     // If an edit began while this was in flight, its own answer will be newer.
     if (pending.length || seq !== started) return;
     accept(next);
-    emit({ signedOut: false, offline: false });
+    emit({ signedOut: false, offline: res.headers.has("x-proof-saved") });
   } catch {
     emit({ offline: true });
   }
@@ -69,7 +77,7 @@ export function act(wanted: Action, opts: { note?: string; quiet?: boolean } = {
       });
       const body = await res.json().catch(() => ({}));
       pending = pending.filter((p) => p.key !== key);
-      if (res.status === 401) { emit({ signedOut: true }); return { ok: false }; }
+      if (res.status === 401) { leave(); return { ok: false }; }
       if (!res.ok) {
         emit();
         toast(body.error ?? "That didn't save. Try again.", "bad");
@@ -92,10 +100,68 @@ export function act(wanted: Action, opts: { note?: string; quiet?: boolean } = {
 
 export function startPolling() {
   void refresh(true);
-  const tick = () => { if (document.visibilityState === "visible") void refresh(); };
+  let active = Date.now(), checked = Date.now();
+  const wake = () => {
+    const away = Date.now() - checked > 20_000;
+    active = Date.now();
+    if (away) tick();
+  };
+  const tick = () => {
+    if (document.visibilityState !== "visible") return;
+    // An app left open on a desk checks less and less, then stops, so the free database can sleep.
+    const idle = Date.now() - active, since = Date.now() - checked;
+    if (idle > 15 * 60_000 || (idle > 2 * 60_000 && since < 30_000)) return;
+    checked = Date.now();
+    void refresh();
+  };
+  const shown = () => { if (document.visibilityState === "visible") wake(); };
   const timer = setInterval(tick, 5000);
-  document.addEventListener("visibilitychange", tick);
-  return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  const events = ["pointerdown", "keydown", "online", "focus"] as const;
+  events.forEach((e) => addEventListener(e, wake, { passive: true }));
+  document.addEventListener("visibilitychange", shown);
+  return () => {
+    clearInterval(timer); events.forEach((e) => removeEventListener(e, wake));
+    document.removeEventListener("visibilitychange", shown);
+  };
+}
+
+async function post(path: string, method: "POST" | "DELETE", body?: unknown) {
+  try {
+    const res = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) leave();
+    return res.ok ? { ok: true as const, data } : { ok: false as const, error: (data.error as string) ?? "That didn't work. Try again." };
+  } catch { return { ok: false as const, error: "Can't connect. Try again." }; }
+}
+let syncing: Promise<string | null> | null = null;
+/** Pulls new posts in small batches until there are none left. Returns a message only if it failed. */
+export function syncInstagram(): Promise<string | null> {
+  return (syncing ??= (async () => {
+    for (let i = 0; i < 8; i++) {
+      const r = await post("/api/instagram/sync", "POST");
+      await refresh();
+      if (!r.ok) return r.error;
+      if (!r.data.remaining) return null;
+    }
+    return null;
+  })().finally(() => { syncing = null; }));
+}
+export async function connectInstagram(token: string): Promise<string | null> {
+  const r = await post("/api/instagram", "POST", { token });
+  if (!r.ok) return r.error;
+  await refresh();
+  return null;
+}
+export async function disconnectInstagram() {
+  const r = await post("/api/instagram", "DELETE");
+  if (!r.ok) toast(r.error, "bad");
+  await refresh();
+}
+let autoSynced = false;
+export function syncIfStale(last: string) {
+  if (autoSynced || (last !== "never" && Date.now() - +new Date(last) < 6 * 60 * 60 * 1000)) return;
+  autoSynced = true;
+  void syncInstagram();
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };

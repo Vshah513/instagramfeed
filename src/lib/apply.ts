@@ -186,6 +186,23 @@ async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<R
       await writeSlideOrder(db, a.postId, slides.filter((s) => s !== a.photoId));
       break;
     }
+    case "linkPost": {
+      // The planned post becomes the live one, so its photos, notes, comments and credits all stay.
+      const mine = await planned(db, a.postId);
+      const live = await anyPost(db, a.instagramPostId);
+      if (live.source !== "instagram") throw new Refused("That isn't an Instagram post.");
+      const copies = await slidesOf(db, live.id);
+      await db.update(comments).set({ postId: mine.id }).where(eq(comments.postId, live.id));
+      await db.delete(posts).where(eq(posts.id, live.id));
+      await db.update(posts).set({
+        source: "instagram", igId: live.igId, permalink: live.permalink, igSlides: live.igSlides, takenAt: live.takenAt,
+        status: "posted", caption: live.caption || mine.caption, pinned: live.pinned,
+      }).where(eq(posts.id, mine.id));
+      await db.update(suggestions).set({ status: "passed", decidedAt: new Date() })
+        .where(and(eq(suggestions.postId, mine.id), eq(suggestions.status, "open")));
+      doomed.push(...await dropCopies(db, copies.map((c) => c.photoId)));
+      break;
+    }
     case "deletePost":
       await planned(db, a.postId);
       await db.delete(posts).where(eq(posts.id, a.postId));
@@ -301,6 +318,21 @@ async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<R
       break;
   }
   return { ok: true };
+}
+
+/** Removes synced photo copies nothing else shows. Returns the ids whose files can go. */
+export async function dropCopies(db: DB, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const [inPosts, inHighlights, inProfile] = await Promise.all([
+    db.select({ id: postPhotos.photoId }).from(postPhotos).where(inArray(postPhotos.photoId, ids)),
+    db.select({ id: highlights.photoId }).from(highlights).where(inArray(highlights.photoId, ids)),
+    db.select({ id: profile.avatarPhotoId }).from(profile).where(inArray(profile.avatarPhotoId, ids)),
+  ]);
+  const kept = new Set([...inPosts, ...inHighlights, ...inProfile].map((x) => x.id));
+  const spare = ids.filter((x) => !kept.has(x));
+  if (!spare.length) return [];
+  const gone = await db.delete(photos).where(and(inArray(photos.id, spare), eq(photos.addedBy, "instagram"))).returning({ id: photos.id });
+  return gone.map((g) => g.id);
 }
 
 /** Throws when another `bytes` would pass the storage ceiling. Also checked before an upload starts. */

@@ -9,6 +9,8 @@ export type Actor = { role: "owner" } | { role: "guest"; id: string; name: strin
 export const actorId = (a: Actor) => (a.role === "owner" ? "owner" : a.id);
 
 const COOKIE = "proof_session";
+/** A friend's own invite, kept only so their home-screen app can start from it. */
+const INVITE = "proof_invite";
 const YEAR = 60 * 60 * 24 * 365;
 
 /** Changing the passphrase signs every owner device out. */
@@ -17,15 +19,28 @@ const ownerVersion = () => sha256(passphraseHash()).slice(0, 16);
 async function setSession(claims: Record<string, string>) {
   const jwt = await new SignJWT(claims)
     .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("365d").sign(authSecret());
-  (await cookies()).set(COOKIE, jwt, {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" && !!process.env.VERCEL,
-    path: "/", maxAge: YEAR,
-  });
+  (await cookies()).set(COOKIE, jwt, cookie());
 }
-export const signInOwner = () => setSession({ role: "owner", v: ownerVersion() });
-export const signInGuest = (personId: string, tokenHash: string) =>
-  setSession({ role: "guest", pid: personId, v: tokenHash.slice(0, 16) });
-export const signOut = async () => { (await cookies()).delete(COOKIE); };
+const cookie = () => ({
+  httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production" && !!process.env.VERCEL,
+  path: "/", maxAge: YEAR,
+});
+export async function signInOwner() {
+  await setSession({ role: "owner", v: ownerVersion() });
+  (await cookies()).delete(INVITE);
+}
+export async function signInGuest(personId: string, token: string) {
+  await setSession({ role: "guest", pid: personId, v: sha256(token).slice(0, 16) });
+  (await cookies()).set(INVITE, token, cookie());
+}
+export async function signOut() {
+  const jar = await cookies();
+  jar.delete(COOKIE); jar.delete(INVITE);
+}
+export async function inviteToken(): Promise<string | null> {
+  const t = (await cookies()).get(INVITE)?.value;
+  return t && /^[\w-]{16,64}$/.test(t) ? t : null;
+}
 
 /** Reads the session and, for friends, confirms their link still works right now. */
 export async function getActor(): Promise<Actor | null> {

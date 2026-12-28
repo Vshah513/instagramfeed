@@ -43,7 +43,9 @@ export function PhotoPicker({ open, onClose, title, confirm, max = 20, exclude, 
   const { state } = useProof();
   const [picked, setPicked] = useState<string[]>([]);
   const uploads = useUploads();
-  const choices = state.photos.filter((p) => !exclude?.has(p.id) && (p.approved || p.addedBy === state.me.id));
+  const choices = state.photos.filter((p) => !exclude?.has(p.id) && (p.approved || p.addedBy === state.me.id)
+    // Photos already on Instagram can be a profile or highlight picture, but not posted again.
+    && (max === 1 || p.addedBy !== "instagram"));
   const toggle = (id: string) => setPicked((now) =>
     now.includes(id) ? now.filter((x) => x !== id) : max === 1 ? [id] : now.length < max ? [...now, id] : now);
   const close = () => { setPicked([]); onClose(); };

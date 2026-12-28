@@ -5,11 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { feedOf } from "@/lib/optimistic";
 import { makeTheme, type Theme } from "@/lib/palette";
-import { act, photoUrl, startPolling, useProof, useSnapshot } from "@/lib/store";
+import { act, photoUrl, startPolling, syncIfStale, useProof, useSnapshot } from "@/lib/store";
 import { useMedia, useUi, useWide } from "@/lib/ui";
 import { importPhotos } from "@/lib/uploads";
 import { EditorPane, EditorSheet } from "./editor/editor";
 import { FlightLayer } from "./flight";
+import { LiveMatch } from "./live-match";
 import { People } from "./people";
 import { PostViewer } from "./profile/post-view";
 import { Replica } from "./profile/replica";
@@ -22,10 +23,19 @@ export function Shell() {
   const router = useRouter();
   useEffect(() => startPolling(), []);
   useEffect(() => { if (signedOut) router.replace("/enter"); }, [signedOut, router]);
+  useEffect(() => {
+    // Only the built app keeps an offline copy; in development it would serve stale code.
+    if (process.env.NODE_ENV === "production") void navigator.serviceWorker?.register("/sw.js").catch(() => {});
+  }, []);
   if (!state) {
     return <div className="grid min-h-dvh place-items-center px-8 text-center"><Wash0 />{offline && <p className="relative">Can&apos;t connect right now. Trying again.</p>}</div>;
   }
-  return <><App /><Toasts /></>;
+  return (
+    <>
+      <App /><Toasts />
+      {offline && <p role="status" className="fixed inset-x-0 top-[calc(var(--safe-t)+8px)] z-30 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-paper">Offline. This is your last saved view.</p>}
+    </>
+  );
 }
 const Wash0 = () => <div className="wash" aria-hidden="true" />;
 
@@ -75,6 +85,9 @@ function App() {
     return () => { live = false; };
   }, [unmeasured]);
 
+  const stale = isOwner && state.instagram?.connected ? state.instagram.lastSyncAt ?? "never" : null;
+  useEffect(() => { if (stale) syncIfStale(stale); }, [stale]);
+
   const drop = {
     onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } },
     onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); },
@@ -111,6 +124,7 @@ function App() {
       )}
       <PostViewer post={viewed} />
       <FlightLayer />
+      {isOwner && <LiveMatch />}
       {over && <div className="pointer-events-none fixed inset-4 z-40 grid place-items-center rounded-(--radius-sheet) border-2 border-dashed border-accent bg-paper/80 text-[1.6rem] font-medium tracking-[-0.03em]">Drop to add</div>}
     </div>
   );

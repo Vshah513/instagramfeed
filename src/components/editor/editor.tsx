@@ -3,12 +3,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { RATIOS } from "@/lib/actions";
 import type { Post } from "@/lib/optimistic";
-import { act, useProof } from "@/lib/store";
+import { act, toast, useProof } from "@/lib/store";
 import { setUi, useWide } from "@/lib/ui";
 import { Discussion } from "../discussion";
-import { Back, Plus, Swap, Trash } from "../icons";
+import { Back, Close, Plus, Swap, Trash } from "../icons";
 import { PhotoPicker } from "../photo-picker";
 import { Button, Framed, IconButton, Segmented, Sheet, inputClass } from "../ui";
+import { PostIt } from "./post-it";
+import { SecondEye } from "./second-eye";
 import { SlideStrip } from "./slide-strip";
 import { Stage } from "./stage";
 
@@ -44,7 +46,8 @@ function TryOn({ post }: { post: Post }) {
   const { isOwner } = useProof();
   const wide = useWide();
   const router = useRouter();
-  if (!isOwner && post.status === "idea") return null;
+  // On a laptop the profile is already beside you, so only the first try-on is worth a button.
+  if (post.status === "idea" ? !isOwner : wide) return null;
   const go = () => {
     const r = document.querySelector("[data-stage]")!.getBoundingClientRect();
     setUi({
@@ -86,6 +89,8 @@ function EditorBody({ post }: { post: Post }) {
         )}
       </div>
 
+      <SecondEye post={post} onLook={setSel} />
+
       <section aria-labelledby="covers">
         <h3 id="covers" className="heading">Other covers</h3>
         <p className="quiet mt-0.5 mb-3 text-[14px]">Keep a few options, then swipe between them on the feed.</p>
@@ -107,15 +112,18 @@ function EditorBody({ post }: { post: Post }) {
       <Discussion post={post} />
 
       {isOwner && (
+        <div className="space-y-3">
+        <PostIt post={post} />
         <div className="flex items-center justify-between gap-3">
-          <Segmented className="flex-1" label="Status" value={post.status === "posted" ? "ready" : post.status}
+          {post.status === "posted" ? <p className="flex-1">Marked as posted. <button type="button" className="min-h-11 font-medium text-accent" onClick={() => void act({ type: "updatePost", postId: post.id, status: "ready" })}>Undo</button></p> : <Segmented className="flex-1" label="Status" value={post.status}
             options={[{ value: "idea", label: "Idea" }, { value: "draft", label: "On the feed" }, { value: "ready", label: "Ready" }]}
-            onChange={(status) => void act({ type: "updatePost", postId: post.id, status })} />
+            onChange={(status) => void act({ type: "updatePost", postId: post.id, status })} />}
           <IconButton label="Delete post" className="text-[#b3261e] dark:text-[#ff9b92]" onClick={() => {
             if (!confirm("Delete this post? Its photos go back to your loose photos.")) return;
             setUi({ editing: null });
             void act({ type: "deletePost", postId: post.id });
           }}><Trash /></IconButton>
+        </div>
         </div>
       )}
 
@@ -128,7 +136,7 @@ function EditorBody({ post }: { post: Post }) {
 }
 
 function Caption({ post }: { post: Post }) {
-  const { isOwner } = useProof();
+  const { isOwner, state } = useProof();
   const [text, setText] = useState(post.caption);
   const [touched, setTouched] = useState(false);
   const latest = useRef(text);
@@ -150,6 +158,7 @@ function Caption({ post }: { post: Post }) {
     if (unsaved.current !== null) void act({ type: "setCaption", postId: post.id, caption: unsaved.current });
   }, [post.id]);
 
+  const { snippets } = state.profile;
   const folded = text.length > FOLD || text.includes("\n");
   const cut = text.split("\n")[0].slice(0, FOLD).trimEnd();
   return (
@@ -161,6 +170,17 @@ function Caption({ post }: { post: Post }) {
       <textarea aria-labelledby="caption-h" className={inputClass + " min-h-28 resize-none field-sizing-content"} maxLength={2200} value={text}
         placeholder="What does it say?" onChange={(e) => { setText(e.target.value); setTouched(true); }} />
       {folded && <p className="quiet mt-2 text-[14px]">On the feed it stops at “{cut}<span className="text-ink">… more</span>”</p>}
+      {isOwner && (
+        <div className="hscroll -mx-5 mt-3 flex gap-2 px-5">
+          {text.trim() && !snippets.includes(text.trim()) && text.length <= 1000 && <Button className="min-h-10 shrink-0 px-4 text-[14px]" onClick={() => { void act({ type: "updateProfile", snippets: [text.trim(), ...snippets].slice(0, 40) }); toast("Saved to reuse"); }}>Save to reuse</Button>}
+          {snippets.map((s) => (
+            <span key={s} className="flex shrink-0 items-center rounded-full bg-sunk">
+              <button type="button" className="min-h-10 max-w-52 truncate pl-4 text-[14px]" title={s} onClick={() => { setText(text.trim() ? `${text.trimEnd()}\n\n${s}`.slice(0, 2200) : s); setTouched(true); }}>{s.split("\n")[0]}</button>
+              <IconButton label="Forget this saved text" className="size-10! text-ink2" onClick={() => void act({ type: "updateProfile", snippets: snippets.filter((x) => x !== s) })}><Close size={14} /></IconButton>
+            </span>
+          ))}
+        </div>
+      )}
       {!isOwner && text !== post.caption && (
         <Button className="mt-3" onClick={() => { void act({ type: "setCaption", postId: post.id, caption: text }); setTouched(false); }}>Suggest this caption</Button>
       )}

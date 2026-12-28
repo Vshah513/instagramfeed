@@ -40,6 +40,20 @@ export function analyze({ data, width: w, height: h }: Pixels): PhotoStats {
   };
 }
 
+/** Crispness. Only meaningful at a fixed size: smaller copies hide blur. Calibrated at 640px on the long side. */
+export function sharpnessOf({ data, width: w, height: h }: Pixels): number {
+  const at = (i: number) => rgbToLab(data[i * 4] / 255, data[i * 4 + 1] / 255, data[i * 4 + 2] / 255)[0];
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < lum.length; i++) lum[i] = at(i);
+  let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    const v = 4 * lum[i] - lum[i - 1] - lum[i + 1] - lum[i - w] - lum[i + w];
+    sum += v; sq += v * v; n++;
+  }
+  return n ? Math.round((sq / n - (sum / n) ** 2) * 1e7) / 1e4 : 0;
+}
+
 /** k-means with farthest-point seeding, so the same photo always gives the same palette. */
 function palette(all: Lab[], k = 5): PhotoStats["palette"] {
   const step = Math.max(1, Math.floor(all.length / 2500));

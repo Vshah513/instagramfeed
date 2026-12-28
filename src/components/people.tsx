@@ -6,6 +6,8 @@ import type { State } from "@/lib/state";
 import { act, toast, useProof } from "@/lib/store";
 import { setUi } from "@/lib/ui";
 import { Link as LinkIcon, Plus } from "./icons";
+import { ago } from "@/lib/ago";
+import { InstallHint, Settings, SignOut } from "./settings";
 import { Button, Field, Framed, GridCrop, Sheet, cx, inputClass } from "./ui";
 
 export function describe(a: Suggestible): string {
@@ -40,6 +42,7 @@ export function People() {
           <ul className="divide-y divide-line">{state.people.map((p) => <Person key={p.id} p={p} />)}</ul>
         </section>
       )}
+      <Settings />
     </>
   );
 }
@@ -155,11 +158,6 @@ function Person({ p }: { p: State["people"][number] }) {
     </li>
   );
 }
-function ago(iso: string) {
-  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  const f = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-  return m < 2 ? "just now" : m < 60 ? f.format(-m, "minute") : m < 1440 ? f.format(-Math.round(m / 60), "hour") : f.format(-Math.round(m / 1440), "day");
-}
 
 function MyIdeas() {
   const { state } = useProof();
@@ -176,6 +174,7 @@ function MyIdeas() {
           </li>
         ))}
       </ul>
+      <div className="mt-10 space-y-6 border-t border-line pt-6"><InstallHint /><SignOut /></div>
     </>
   );
 }

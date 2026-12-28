@@ -1,4 +1,4 @@
-import { analyze } from "./analyze";
+import { analyze, sharpnessOf, type Pixels } from "./analyze";
 import type { PhotoStats } from "./actions";
 
 const FULL = 2160, THUMB = 640, SAMPLE = 200;
@@ -28,7 +28,7 @@ async function decode(file: Blob): Promise<Drawable> {
 function draw(src: CanvasImageSource, w: number, h: number) {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
-  const ctx = c.getContext("2d", { willReadFrequently: w <= SAMPLE })!;
+  const ctx = c.getContext("2d", { willReadFrequently: Math.max(w, h) <= 640 })!;
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(src, 0, 0, w, h);
@@ -38,10 +38,12 @@ const encode = (c: HTMLCanvasElement, q: number) => new Promise<Blob>((ok, no) =
   c.toBlob((b) => (b ? ok(b) : no(new Error("encode"))), "image/jpeg", q));
 
 export function measure(src: CanvasImageSource, w: number, h: number): PhotoStats {
-  const k = Math.min(1, SAMPLE / Math.max(w, h));
-  const sw = Math.max(9, Math.round(w * k)), sh = Math.max(9, Math.round(h * k));
-  const c = draw(src, sw, sh);
-  return analyze(c.getContext("2d")!.getImageData(0, 0, sw, sh));
+  const pixels = (long: number): Pixels => {
+    const k = Math.min(1, long / Math.max(w, h));
+    const pw = Math.max(9, Math.round(w * k)), ph = Math.max(9, Math.round(h * k));
+    return draw(src, pw, ph).getContext("2d")!.getImageData(0, 0, pw, ph);
+  };
+  return { ...analyze(pixels(SAMPLE)), sharpness: sharpnessOf(pixels(640)) };
 }
 
 /** Resizes and measures on the device. Re-encoding also drops location and camera data. */

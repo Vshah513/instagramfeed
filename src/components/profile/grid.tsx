@@ -112,7 +112,7 @@ function Tile({ post, clean, index, fixed }: { post: Post; clean: boolean; index
         <span className={cx("absolute inset-0", landing && "opacity-0")}>
           <span key={frame.photoId} className={cx("absolute inset-0 overflow-hidden", turn > 0 && "settle")}><GridCrop frame={frame} ratio={post.ratio} eager={index < 12} /></span>
           {post.pinned && <Pin size={17} className="absolute top-2 right-2 fill-white text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)]" />}
-          {!post.pinned && post.slides.length > 1 && <Stack size={18} className="absolute top-2 right-2 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)]" />}
+          {!post.pinned && Math.max(post.slides.length, post.igSlides ?? 0) > 1 && <Stack size={18} className="absolute top-2 right-2 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)]" />}
           {!clean && planned && (
             <span className="absolute bottom-2 left-2 flex items-center gap-1">
               <span className="grid size-5 place-items-center rounded-full bg-accent text-accent-ink ring-2 ring-white/90">{post.status === "ready" && <Check size={12} strokeWidth={3} />}</span>
