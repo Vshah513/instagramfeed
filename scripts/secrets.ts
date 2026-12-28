@@ -23,21 +23,27 @@ function ask(label: string): Promise<string> {
     stdin.on("data", on);
   });
 }
-function put(name: string, value: string, replace: boolean) {
-  const args = ["--yes", "vercel@latest", "env", "add", name, "production", "--sensitive", ...(replace ? ["--force"] : [])];
-  const r = spawnSync("npx", args, { input: value, stdio: ["pipe", "ignore", "pipe"], encoding: "utf8" });
-  if (r.status === 0) return console.log(`  ${name} set`);
-  if (!replace && /already (exists|been added)/i.test(r.stderr)) return console.log(`  ${name} kept as it was`);
-  throw new Error(`Vercel didn't accept ${name}. ${r.stderr.trim().split("\n").pop() ?? ""}`);
+function vercel(args: string[], input = "") {
+  const r = spawnSync("npx", ["--yes", "vercel@latest", ...args], { input, encoding: "utf8" });
+  return { ok: r.status === 0, text: `${r.stdout ?? ""}\n${r.stderr ?? ""}` };
+}
+function put(name: string, value: string) {
+  const r = vercel(["env", "add", name, "--environment", "production", "--sensitive", "--force", "--yes"], value);
+  if (!r.ok) throw new Error(`Vercel didn't accept ${name}. Check that you're signed in: npx vercel@latest whoami`);
+  console.log(`  ${name} set`);
 }
 async function main() {
   const pass = await ask("Choose a passphrase (at least 10 characters): ");
   if (pass.trim().length < 10) throw new Error("That's too short. Four random words work well.");
   if ((await ask("Type it again: ")) !== pass) throw new Error("Those didn't match. Nothing was changed.");
-  put("OWNER_PASSPHRASE_HASH", hashPassphrase(pass), true);
+  const now = vercel(["env", "ls", "production"]);
+  if (!now.ok) throw new Error("Couldn't read this project's settings on Vercel. Nothing was changed.");
+  put("OWNER_PASSPHRASE_HASH", hashPassphrase(pass));
   // Replacing these would sign everyone out and make a saved Instagram key unreadable, so they're only set once.
-  put("AUTH_SECRET", randomBytes(48).toString("base64url"), false);
-  put("CRON_SECRET", randomBytes(32).toString("base64url"), false);
+  for (const [name, bytes] of [["AUTH_SECRET", 48], ["CRON_SECRET", 32]] as const) {
+    if (new RegExp(`\\b${name}\\b`).test(now.text)) console.log(`  ${name} kept as it was`);
+    else put(name, randomBytes(bytes).toString("base64url"));
+  }
   console.log("Done. Deploy again for a new passphrase to take effect.");
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
