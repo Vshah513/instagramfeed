@@ -1,0 +1,145 @@
+"use client";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import type { Ratio } from "@/lib/actions";
+import type { Frame } from "@/lib/optimistic";
+import { photoUrl, useSnapshot } from "@/lib/store";
+import { Close } from "./icons";
+
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
+export const RATIO: Record<Ratio, number> = { "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1 };
+/** One stiff spring for anything touched, a slower one for anything arriving. */
+export const stiff = { type: "spring", stiffness: 420, damping: 42 } as const;
+export const arrive = { type: "spring", stiffness: 260, damping: 32 } as const;
+
+type Tone = "solid" | "soft" | "plain" | "danger";
+export function Button({ tone = "soft", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
+  return (
+    <button type="button" {...p} className={cx(
+      "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-medium transition-[scale,opacity,background-color] duration-150 active:scale-[0.97] disabled:opacity-40",
+      tone === "solid" && "bg-accent text-accent-ink",
+      tone === "soft" && "bg-sunk text-ink",
+      tone === "plain" && "px-3 text-ink",
+      tone === "danger" && "px-3 text-[#b3261e] dark:text-[#ff9b92]",
+      className,
+    )} />
+  );
+}
+export function IconButton({ label, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button type="button" aria-label={label} title={label} {...p}
+      className={cx("grid size-11 shrink-0 place-items-center rounded-full transition-[scale,background-color] duration-150 active:scale-90", className)} />
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange, label, className }: {
+  value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void; label: string; className?: string;
+}) {
+  const id = useId();
+  return (
+    <div role="radiogroup" aria-label={label} className={cx("flex rounded-full bg-sunk p-1", className)}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
+          className={cx("relative min-h-9 flex-1 rounded-full px-3 text-[14px] font-medium transition-colors", o.value === value ? "text-ink" : "text-ink2")}>
+          {o.value === value && <motion.span layoutId={id} transition={stiff} className="absolute inset-0 rounded-full bg-surface shadow-[0_1px_4px_rgb(0_0_0/0.1)]" />}
+          <span className="relative">{o.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A photo placed in its box exactly as it will be cropped. */
+export function Framed({ frame, size = "thumb", alt = "", className, eager }: {
+  frame: Frame; size?: "thumb" | "full"; alt?: string; className?: string; eager?: boolean;
+}) {
+  const at = `${frame.focusX * 100}% ${frame.focusY * 100}%`;
+  return (
+    // Private photos behind a session check, already sized on import, so next/image has nothing to add.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={photoUrl(frame.photoId, size)} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding="async"
+      className={cx("photo absolute inset-0 size-full object-cover", className)}
+      style={{ objectPosition: at, transformOrigin: at, transform: frame.zoom === 1 ? undefined : `scale(${frame.zoom})` }} />
+  );
+}
+/** Instagram crops the middle 3:4 out of whatever shape you post. This nests the two crops the same way. */
+export function GridCrop({ frame, ratio, alt, eager }: { frame: Frame; ratio: Ratio; alt?: string; eager?: boolean }) {
+  return (
+    <span className="absolute inset-y-0 left-1/2 block -translate-x-1/2 overflow-hidden" style={{ width: `${(RATIO[ratio] / 0.75) * 100}%` }}>
+      <Framed frame={frame} alt={alt} eager={eager} />
+    </span>
+  );
+}
+
+export function Sheet({ open, onClose, title, children, action, tall }: {
+  open: boolean; onClose: () => void; title: string; children: ReactNode; action?: ReactNode; tall?: boolean;
+}) {
+  return <AnimatePresence>{open && <SheetBody onClose={onClose} title={title} action={action} tall={tall}>{children}</SheetBody>}</AnimatePresence>;
+}
+function SheetBody({ onClose, title, children, action, tall }: {
+  onClose: () => void; title: string; children: ReactNode; action?: ReactNode; tall?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = was; d.close(); };
+  }, []);
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      <motion.div className="absolute inset-0 bg-black/40" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div
+        initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={arrive}
+        className={cx(
+          "absolute inset-x-0 bottom-0 mx-auto flex max-h-[calc(100dvh-var(--safe-t)-12px)] w-full max-w-[560px] flex-col overflow-hidden rounded-t-(--radius-sheet) bg-paper text-ink lg:bottom-6 lg:rounded-(--radius-sheet)",
+          tall && "h-[calc(100dvh-var(--safe-t)-12px)] lg:h-[calc(100dvh-48px)]",
+        )}>
+        <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-1">
+          <IconButton label="Close" onClick={onClose}><Close /></IconButton>
+          <h2 id={id} className="heading min-w-0 flex-1 truncate text-center">{title}</h2>
+          <div className="flex min-w-11 justify-end pr-1">{action}</div>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-2 pb-[calc(var(--safe-b)+24px)]">{children}</div>
+      </motion.div>
+    </dialog>
+  );
+}
+
+export function Toasts() {
+  const { toast } = useSnapshot();
+  const ref = useRef<HTMLDivElement>(null);
+  const id = toast?.id;
+  useEffect(() => {
+    // A popover opened last sits above any open sheet, which ordinary z-index can't do.
+    const el = ref.current;
+    if (!el?.showPopover) return;
+    if (el.matches(":popover-open")) el.hidePopover();
+    if (id) el.showPopover();
+  }, [id]);
+  return (
+    <div ref={ref} popover="manual" role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-auto bottom-[calc(var(--safe-b)+92px)] m-0 h-14 w-full items-end justify-center overflow-visible bg-transparent px-6 open:flex lg:bottom-8">
+      <AnimatePresence>
+        {toast && (
+          <motion.p key={toast.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={stiff}
+            className={cx("absolute rounded-full px-5 py-3 text-center text-[14px] font-medium shadow-[0_8px_24px_rgb(0_0_0/0.22)]",
+              toast.tone === "bad" ? "bg-[#8c1d18] text-white" : "bg-ink text-paper")}>
+            {toast.text}
+          </motion.p>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 flex items-baseline justify-between gap-3 text-[14px] font-medium">{label}{hint && <span className="quiet num text-[13px] font-normal">{hint}</span>}</span>
+      {children}
+    </label>
+  );
+}
+export const inputClass = "w-full rounded-(--radius-tile) bg-surface px-4 py-3 text-ink placeholder:text-ink2 outline-none ring-1 ring-line focus:ring-2 focus:ring-accent transition-shadow";

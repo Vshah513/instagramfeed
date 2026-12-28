@@ -1,0 +1,119 @@
+import { z } from "zod";
+
+/**
+ * Every change anyone can make is one of these. A friend's suggestion is simply a
+ * stored action: accepting it runs the exact code path the owner's own edit would.
+ */
+
+const id = z.string().regex(/^[\w-]{6,64}$/);
+const unit = z.number().min(0).max(1);
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
+
+export const RATIOS = ["3:4", "4:5", "1:1"] as const;
+export const STATUSES = ["idea", "draft", "ready", "posted"] as const;
+export const REACTIONS = ["love", "fire", "unsure"] as const;
+export const SYMBOLS = [
+  "sun", "moon", "plane", "heart", "camera", "music", "coffee", "leaf", "wave", "star", "home", "spark",
+] as const;
+export type Ratio = (typeof RATIOS)[number];
+export type Status = (typeof STATUSES)[number];
+export type ReactionKind = (typeof REACTIONS)[number];
+export type SymbolName = (typeof SYMBOLS)[number];
+
+/** Measured once in the browser when a photo is imported. */
+export const photoStats = z.object({
+  palette: z.array(z.object({ hex, weight: unit })).max(6),
+  /** Mean colour in OKLab */
+  lab: z.tuple([z.number(), z.number(), z.number()]),
+  contrast: z.number(),
+  chroma: z.number(),
+  sharpness: z.number(),
+  /** 64-bit difference hash, hex */
+  hash: z.string().regex(/^[0-9a-f]{16}$/),
+  /** Where the visual interest sits, 0..1 */
+  interest: z.tuple([unit, unit]),
+});
+export type PhotoStats = z.infer<typeof photoStats>;
+
+const photoIds = z.array(id).min(1).max(20);
+
+const suggestibleShapes = [
+  z.object({ type: z.literal("createPost"), id, photoIds, caption: z.string().max(2200).default("") }),
+  z.object({ type: z.literal("addPhotos"), postId: id, photoIds, role: z.enum(["slide", "alternate"]) }),
+  z.object({ type: z.literal("setCover"), postId: id, photoId: id }),
+  z.object({ type: z.literal("orderSlides"), postId: id, photoIds }),
+  z.object({ type: z.literal("setCaption"), postId: id, caption: z.string().max(2200) }),
+  z.object({ type: z.literal("movePost"), postId: id, index: z.number().int().min(0).max(500) }),
+] as const;
+
+export const suggestible = z.discriminatedUnion("type", suggestibleShapes);
+export type Suggestible = z.infer<typeof suggestible>;
+
+export const action = z.discriminatedUnion("type", [
+  ...suggestibleShapes,
+  z.object({
+    type: z.literal("registerPhoto"), id,
+    width: z.number().int().positive().max(10000),
+    height: z.number().int().positive().max(10000),
+    stats: photoStats.nullable(),
+  }),
+  z.object({ type: z.literal("setPhotoStats"), photoId: id, stats: photoStats }),
+  z.object({ type: z.literal("deletePhotos"), photoIds: z.array(id).min(1).max(200) }),
+  z.object({
+    type: z.literal("updatePost"), postId: id,
+    status: z.enum(STATUSES).optional(),
+    ratio: z.enum(RATIOS).optional(),
+    notes: z.string().max(5000).optional(),
+    pinned: z.boolean().optional(),
+    hidden: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal("framePhoto"), postId: id, photoId: id,
+    focusX: unit, focusY: unit, zoom: z.number().min(1).max(4),
+  }),
+  z.object({ type: z.literal("removeFromPost"), postId: id, photoId: id }),
+  z.object({ type: z.literal("deletePost"), postId: id }),
+  z.object({
+    type: z.literal("updateProfile"),
+    username: z.string().max(30).optional(),
+    name: z.string().max(64).optional(),
+    bio: z.string().max(300).optional(),
+    link: z.string().max(200).optional(),
+    avatarPhotoId: id.nullable().optional(),
+    postCount: z.number().int().min(0).max(1e7).nullable().optional(),
+    followers: z.number().int().min(0).max(1e10).optional(),
+    following: z.number().int().min(0).max(1e7).optional(),
+    snippets: z.array(z.string().max(1000)).max(40).optional(),
+  }),
+  z.object({
+    type: z.literal("saveHighlight"), id,
+    title: z.string().max(16),
+    kind: z.enum(["photo", "symbol", "color"]),
+    photoId: id.nullable(),
+    symbol: z.enum(SYMBOLS).nullable(),
+    color: hex,
+  }),
+  z.object({ type: z.literal("orderHighlights"), ids: z.array(id).max(100) }),
+  z.object({ type: z.literal("deleteHighlight"), id }),
+  z.object({ type: z.literal("invite"), name: z.string().trim().min(1).max(40) }),
+  z.object({ type: z.literal("renewInvite"), personId: id }),
+  z.object({ type: z.literal("revoke"), personId: id }),
+  z.object({ type: z.literal("suggest"), action: suggestible, note: z.string().max(500).default("") }),
+  z.object({ type: z.literal("withdraw"), suggestionId: id }),
+  z.object({ type: z.literal("decide"), suggestionId: id, accept: z.boolean() }),
+  z.object({ type: z.literal("comment"), id, postId: id, body: z.string().trim().min(1).max(1000) }),
+  z.object({ type: z.literal("deleteComment"), id }),
+  z.object({ type: z.literal("react"), postId: id, kind: z.enum(REACTIONS).nullable() }),
+]);
+export type Action = z.infer<typeof action>;
+export type ActionType = Action["type"];
+
+/** The only actions a friend may call directly. Everything else is owner-only. */
+export const GUEST_ACTIONS: ReadonlySet<ActionType> = new Set([
+  "registerPhoto", "suggest", "withdraw", "comment", "deleteComment", "react",
+]);
+
+export const SUGGESTIBLE: ReadonlySet<string> = new Set(
+  suggestibleShapes.map((s) => s.shape.type.value),
+);
+export const isSuggestible = (a: Action): a is Suggestible => SUGGESTIBLE.has(a.type);

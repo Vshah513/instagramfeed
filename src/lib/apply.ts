@@ -1,0 +1,315 @@
+import { and, asc, count, desc, eq, inArray, max, ne, sql, sum } from "drizzle-orm";
+import type { DB } from "@/db";
+import {
+  comments, highlights, people, photos, postPhotos, posts, profile, reactions, suggestions,
+} from "@/db/schema";
+import { GUEST_ACTIONS, type Action, type Suggestible } from "./actions";
+import { actorId, type Actor } from "./auth";
+import { newId, newToken, sha256 } from "./secrets";
+import { GUEST_QUOTA_BYTES, MAX_FILE_BYTES, QUOTA_BYTES, deleteFiles, fileSize, photoKey } from "./storage";
+
+export class Refused extends Error {
+  constructor(message: string, readonly status = 400) { super(message); }
+}
+const need = <T>(v: T | undefined | null, what: string): T => {
+  if (v == null) throw new Refused(`That ${what} no longer exists.`, 404);
+  return v;
+};
+
+export type Result = { ok: true; inviteToken?: string };
+
+/** Single entry point for every change. Permission is decided here, not in the interface. */
+export async function perform(db: DB, actor: Actor, a: Action): Promise<Result> {
+  if (actor.role === "guest" && !GUEST_ACTIONS.has(a.type)) {
+    throw new Refused("Only the owner can do that. Send it as a suggestion instead.", 403);
+  }
+  const doomed: string[] = [];
+  const result = await db.transaction((tx) => run(tx as unknown as DB, actor, a, doomed));
+  // Files go only after the database agrees they're gone.
+  if (doomed.length) await deleteFiles(doomed);
+  return result;
+}
+
+async function planned(db: DB, postId: string) {
+  // Lock the post so two edits can't interleave their slide orders.
+  const [p] = await db.select().from(posts).where(eq(posts.id, postId)).for("update");
+  need(p, "post");
+  if (p.source !== "planned") throw new Refused("That post is already on Instagram.");
+  return p;
+}
+async function anyPost(db: DB, postId: string) {
+  const [p] = await db.select().from(posts).where(eq(posts.id, postId));
+  return need(p, "post");
+}
+async function requirePhotos(db: DB, ids: string[]) {
+  if (new Set(ids).size !== ids.length) throw new Refused("The same photo is listed twice.");
+  const rows = await db.select().from(photos).where(inArray(photos.id, ids));
+  if (rows.length !== ids.length) throw new Refused("One of those photos no longer exists.", 404);
+  return rows;
+}
+const slidesOf = (db: DB, postId: string) =>
+  db.select().from(postPhotos).where(and(eq(postPhotos.postId, postId), eq(postPhotos.role, "slide")))
+    .orderBy(asc(postPhotos.rank));
+
+async function writeSlideOrder(db: DB, postId: string, ids: string[]) {
+  for (const [rank, photoId] of ids.entries()) {
+    await db.update(postPhotos).set({ rank, role: "slide" })
+      .where(and(eq(postPhotos.postId, postId), eq(postPhotos.photoId, photoId)));
+  }
+}
+
+/** Shape changes to a post. Shared by the owner's own edits and accepted suggestions. */
+async function change(db: DB, a: Suggestible) {
+  switch (a.type) {
+    case "createPost": {
+      await requirePhotos(db, a.photoIds);
+      if (a.photoIds.length > 20) throw new Refused("Instagram allows 20 photos in a post.");
+      const [{ low }] = await db.select({ low: sql<number>`coalesce(min(${posts.rank}), 0)` }).from(posts)
+        .where(eq(posts.source, "planned"));
+      await db.insert(posts).values({ id: a.id, caption: a.caption, rank: Number(low) - 1 });
+      await db.insert(postPhotos).values(a.photoIds.map((photoId, rank) => ({ postId: a.id, photoId, rank })));
+      return;
+    }
+    case "addPhotos": {
+      await planned(db, a.postId);
+      await requirePhotos(db, a.photoIds);
+      const slides = await slidesOf(db, a.postId);
+      if (a.role === "slide" && slides.length + a.photoIds.length > 20) {
+        throw new Refused("Instagram allows 20 photos in a post.");
+      }
+      const [{ top }] = await db.select({ top: max(postPhotos.rank) }).from(postPhotos)
+        .where(and(eq(postPhotos.postId, a.postId), eq(postPhotos.role, a.role)));
+      await db.insert(postPhotos).values(
+        a.photoIds.map((photoId, i) => ({ postId: a.postId, photoId, role: a.role, rank: (top ?? -1) + 1 + i })),
+      ).onConflictDoNothing();
+      return;
+    }
+    case "setCover": {
+      await planned(db, a.postId);
+      const all = await db.select().from(postPhotos).where(eq(postPhotos.postId, a.postId)).orderBy(asc(postPhotos.rank));
+      const pick = need(all.find((r) => r.photoId === a.photoId), "photo");
+      const slides = all.filter((r) => r.role === "slide").map((r) => r.photoId);
+      if (pick.role === "slide") {
+        await writeSlideOrder(db, a.postId, [a.photoId, ...slides.filter((s) => s !== a.photoId)]);
+      } else {
+        // An alternate trades places with the current cover, so nothing is lost.
+        const old = slides[0];
+        if (old) {
+          await db.update(postPhotos).set({ role: "alternate", rank: pick.rank })
+            .where(and(eq(postPhotos.postId, a.postId), eq(postPhotos.photoId, old)));
+        }
+        await writeSlideOrder(db, a.postId, [a.photoId, ...slides.slice(1)]);
+      }
+      return;
+    }
+    case "orderSlides": {
+      await planned(db, a.postId);
+      const current = (await slidesOf(db, a.postId)).map((s) => s.photoId);
+      const same = current.length === a.photoIds.length && new Set([...current, ...a.photoIds]).size === current.length;
+      if (!same) throw new Refused("The photos in this post have changed since then.", 409);
+      return writeSlideOrder(db, a.postId, a.photoIds);
+    }
+    case "setCaption":
+      await planned(db, a.postId);
+      await db.update(posts).set({ caption: a.caption }).where(eq(posts.id, a.postId));
+      return;
+    case "movePost": {
+      await planned(db, a.postId);
+      const rows = await db.select({ id: posts.id }).from(posts).where(eq(posts.source, "planned"))
+        .orderBy(asc(posts.rank), desc(posts.createdAt)).for("update");
+      const ids = rows.map((r) => r.id).filter((x) => x !== a.postId);
+      ids.splice(Math.min(a.index, ids.length), 0, a.postId);
+      for (const [rank, pid] of ids.entries()) await db.update(posts).set({ rank }).where(eq(posts.id, pid));
+      return;
+    }
+  }
+}
+
+const photosIn = (a: Suggestible): string[] =>
+  a.type === "createPost" || a.type === "addPhotos" ? a.photoIds : [];
+
+async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<Result> {
+  const me = actorId(actor);
+  switch (a.type) {
+    case "createPost": case "addPhotos": case "setCover": case "orderSlides": case "setCaption": case "movePost":
+      await change(db, a);
+      break;
+
+    case "registerPhoto": {
+      const [full, thumb] = await Promise.all([fileSize(photoKey(a.id, "full")), fileSize(photoKey(a.id, "thumb"))]);
+      if (full === null || thumb === null) throw new Refused("The upload didn't finish. Try that photo again.");
+      const bytes = full + thumb;
+      if (full > MAX_FILE_BYTES || thumb > MAX_FILE_BYTES) throw new Refused("That photo is too large.");
+      await assertRoom(db, actor, bytes);
+      await db.insert(photos).values({
+        id: a.id, addedBy: me, approved: actor.role === "owner", width: a.width, height: a.height, bytes, stats: a.stats,
+      }).onConflictDoNothing();
+      break;
+    }
+    case "setPhotoStats":
+      await db.update(photos).set({ stats: a.stats }).where(eq(photos.id, a.photoId));
+      break;
+    case "deletePhotos": {
+      // Losing a post's only photo would leave an empty tile, so those are refused.
+      const used = await db.select({ postId: postPhotos.postId }).from(postPhotos)
+        .where(and(inArray(postPhotos.photoId, a.photoIds), eq(postPhotos.role, "slide")));
+      if (used.length) throw new Refused("A photo there is still used in a post. Remove it from the post first.", 409);
+      const gone = await db.delete(photos).where(inArray(photos.id, a.photoIds)).returning({ id: photos.id });
+      await db.update(profile).set({ avatarPhotoId: null }).where(inArray(profile.avatarPhotoId, a.photoIds));
+      doomed.push(...gone.map((g) => g.id));
+      break;
+    }
+    case "updatePost": {
+      const p = await anyPost(db, a.postId);
+      if (p.source === "instagram" && (a.status || a.ratio)) throw new Refused("That post is already on Instagram.");
+      const { status, ratio, notes, pinned, hidden } = a;
+      if (pinned) {
+        const [{ n }] = await db.select({ n: count() }).from(posts).where(and(eq(posts.pinned, true), ne(posts.id, p.id)));
+        if (n >= 3) throw new Refused("Instagram allows three pinned posts. Unpin one first.");
+      }
+      const set = Object.fromEntries(Object.entries({ status, ratio, notes, pinned, hidden }).filter(([, v]) => v !== undefined));
+      if (Object.keys(set).length) await db.update(posts).set(set).where(eq(posts.id, a.postId));
+      break;
+    }
+    case "framePhoto":
+      await planned(db, a.postId);
+      await db.update(postPhotos).set({ focusX: a.focusX, focusY: a.focusY, zoom: a.zoom })
+        .where(and(eq(postPhotos.postId, a.postId), eq(postPhotos.photoId, a.photoId)));
+      break;
+    case "removeFromPost": {
+      await planned(db, a.postId);
+      const slides = (await slidesOf(db, a.postId)).map((s) => s.photoId);
+      if (slides.length === 1 && slides[0] === a.photoId) {
+        throw new Refused("A post needs at least one photo. Delete the post instead.");
+      }
+      await db.delete(postPhotos).where(and(eq(postPhotos.postId, a.postId), eq(postPhotos.photoId, a.photoId)));
+      await writeSlideOrder(db, a.postId, slides.filter((s) => s !== a.photoId));
+      break;
+    }
+    case "deletePost":
+      await planned(db, a.postId);
+      await db.delete(posts).where(eq(posts.id, a.postId));
+      break;
+
+    case "updateProfile": {
+      const { type: _type, ...set } = a;
+      if (a.avatarPhotoId) await requirePhotos(db, [a.avatarPhotoId]);
+      await db.insert(profile).values({ id: 1, ...set }).onConflictDoUpdate({ target: profile.id, set: { id: 1, ...set } });
+      break;
+    }
+    case "saveHighlight": {
+      const { type: _type, ...h } = a;
+      if (h.kind === "photo") await requirePhotos(db, [need(h.photoId, "photo")]);
+      const [{ top }] = await db.select({ top: max(highlights.rank) }).from(highlights);
+      await db.insert(highlights).values({ ...h, rank: (top ?? -1) + 1 })
+        .onConflictDoUpdate({ target: highlights.id, set: h });
+      break;
+    }
+    case "orderHighlights":
+      for (const [rank, hid] of a.ids.entries()) await db.update(highlights).set({ rank }).where(eq(highlights.id, hid));
+      break;
+    case "deleteHighlight":
+      await db.delete(highlights).where(eq(highlights.id, a.id));
+      break;
+
+    case "invite": {
+      const token = newToken();
+      await db.insert(people).values({ id: newId(), name: a.name, tokenHash: sha256(token) });
+      return { ok: true, inviteToken: token };
+    }
+    case "renewInvite": {
+      const token = newToken();
+      const [p] = await db.update(people).set({ tokenHash: sha256(token), revokedAt: null, joinedAt: null })
+        .where(eq(people.id, a.personId)).returning();
+      need(p, "person");
+      return { ok: true, inviteToken: token };
+    }
+    case "revoke":
+      await db.update(people).set({ revokedAt: new Date() }).where(eq(people.id, a.personId));
+      break;
+
+    case "suggest": {
+      if (actor.role !== "guest") throw new Refused("You can make that change directly.");
+      const s = a.action;
+      const ids = photosIn(s);
+      if (ids.length) {
+        // Friends may offer their own uploads or photos already in the workshop, never someone else's pending ones.
+        for (const p of await requirePhotos(db, ids)) {
+          if (!p.approved && p.addedBy !== me) throw new Refused("One of those photos no longer exists.", 404);
+        }
+      }
+      const postId = s.type === "createPost" ? null : s.postId;
+      if (postId && (await anyPost(db, postId)).source !== "planned") throw new Refused("That post is already on Instagram.");
+      const [{ n }] = await db.select({ n: count() }).from(suggestions)
+        .where(and(eq(suggestions.personId, me), eq(suggestions.status, "open")));
+      if (n >= 60) throw new Refused("You have a lot waiting already. Let those get reviewed first.", 429);
+      // A second caption idea for the same post replaces the first rather than piling up.
+      if (postId && s.type !== "addPhotos") {
+        await db.delete(suggestions).where(and(
+          eq(suggestions.personId, me), eq(suggestions.postId, postId), eq(suggestions.status, "open"),
+          sql`${suggestions.action}->>'type' = ${s.type}`,
+        ));
+      }
+      await db.insert(suggestions).values({ id: newId(), personId: me, postId, action: s, note: a.note });
+      break;
+    }
+    case "withdraw":
+      await db.delete(suggestions).where(and(
+        eq(suggestions.id, a.suggestionId), eq(suggestions.status, "open"),
+        actor.role === "guest" ? eq(suggestions.personId, me) : undefined,
+      ));
+      break;
+    case "decide": {
+      const [s] = await db.select().from(suggestions).where(eq(suggestions.id, a.suggestionId)).for("update");
+      need(s, "suggestion");
+      if (s.status !== "open") throw new Refused("That one was already decided.", 409);
+      if (a.accept) {
+        const ids = photosIn(s.action);
+        if (ids.length) await db.update(photos).set({ approved: true }).where(inArray(photos.id, ids));
+        await change(db, s.action);
+        const target = s.action.type === "createPost" ? s.action.id : s.action.postId;
+        const p = await anyPost(db, target);
+        if (!p.credits.includes(s.personId)) {
+          await db.update(posts).set({ credits: [...p.credits, s.personId] }).where(eq(posts.id, target));
+        }
+      }
+      await db.update(suggestions).set({ status: a.accept ? "accepted" : "passed", decidedAt: new Date() })
+        .where(eq(suggestions.id, s.id));
+      break;
+    }
+
+    case "comment": {
+      await anyPost(db, a.postId);
+      const [{ n }] = await db.select({ n: count() }).from(comments).where(eq(comments.postId, a.postId));
+      if (n >= 500) throw new Refused("This thread is full.");
+      await db.insert(comments).values({ id: a.id, postId: a.postId, author: me, body: a.body });
+      break;
+    }
+    case "deleteComment":
+      await db.delete(comments).where(and(
+        eq(comments.id, a.id), actor.role === "guest" ? eq(comments.author, me) : undefined,
+      ));
+      break;
+    case "react":
+      await anyPost(db, a.postId);
+      if (a.kind === null) {
+        await db.delete(reactions).where(and(eq(reactions.postId, a.postId), eq(reactions.author, me)));
+      } else {
+        await db.insert(reactions).values({ postId: a.postId, author: me, kind: a.kind })
+          .onConflictDoUpdate({ target: [reactions.postId, reactions.author], set: { kind: a.kind } });
+      }
+      break;
+  }
+  return { ok: true };
+}
+
+/** Throws when another `bytes` would pass the storage ceiling. Also checked before an upload starts. */
+export async function assertRoom(db: DB, actor: Actor, bytes: number) {
+  const [{ all }] = await db.select({ all: sum(photos.bytes).mapWith(Number) }).from(photos);
+  if ((all ?? 0) + bytes > QUOTA_BYTES) throw new Refused("Photo storage is full. Delete some photos first.", 413);
+  if (actor.role === "guest") {
+    const [{ mine }] = await db.select({ mine: sum(photos.bytes).mapWith(Number) }).from(photos)
+      .where(eq(photos.addedBy, actor.id));
+    if ((mine ?? 0) + bytes > GUEST_QUOTA_BYTES) throw new Refused("You've reached your photo limit here.", 413);
+  }
+}
