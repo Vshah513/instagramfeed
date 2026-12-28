@@ -6,6 +6,7 @@ import { act, useProof } from "@/lib/store";
 import { Check, Glyph, Trash } from "../icons";
 import { PhotoPicker } from "../photo-picker";
 import { Button, Field, IconButton, Segmented, Sheet, cx, inputClass } from "../ui";
+import { GridImport } from "./grid-import";
 import { HighlightIcon } from "./replica";
 
 const BASICS = ["#f4f1ea", "#d9d5cf", "#1d1b17"];
@@ -38,6 +39,7 @@ function Body({ h, onClose, newId }: { h: Highlight | null; onClose: () => void;
   };
   return (
     <div className="space-y-6">
+      {!h && <GridImport className="w-full" onDone={onClose}>Add from a screenshot</GridImport>}
       <div className="flex items-center gap-5"><HighlightIcon h={draft} /><div className="flex-1">
         <Field label="Name"><input className={inputClass} maxLength={16} value={draft.title} onChange={(e) => set({ title: e.target.value })} placeholder="Travel" /></Field>
       </div></div>

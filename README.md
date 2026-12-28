@@ -60,7 +60,9 @@ Photos are resized on the device before upload, and the app stops accepting them
 
 ## Bring in posts you've already shared
 
-**From screenshots (works with private accounts).** In the Instagram app, open your own profile and screenshot the grid, scrolling a little less than a full screen between shots. In the app, go to **Feed → From screenshots** and choose them. They are cut into posts on the device, overlaps are joined, and posts already here are skipped. Only complete rows are read, and the pictures are as sharp as the screenshot, which is enough for the grid.
+**From screenshots (works with private accounts).** In the Instagram app, open your own profile. Screenshot the top for your highlights, sliding them along and taking another if they run off the side. For posts, screenshot the grid, scrolling a little less than a full screen between shots. In the app, go to **Feed → From screenshots** and choose them all, in any order. **New highlight → Add from a screenshot** opens the same thing.
+
+Posts and highlights are cut out on the device, overlaps are joined, and anything already here is skipped. Only complete rows with nothing over them are read, and the pictures are as sharp as the screenshot, which is enough for the grid. Highlight names are read on the device too, by Tesseract. Its files (about 7 MB, fetched the first time there are names to read) are served from this site: `scripts/reader.mjs` copies them into `public/reader` after every `npm install`. Check the names before adding, and type any emoji yourself.
 
 **With a key (public accounts only).** **People → Instagram → Connect a public account** syncs through Instagram's official API. It needs a Creator or Business account, which Instagram requires to be public. Access is read-only, and the key renews itself weekly.
 

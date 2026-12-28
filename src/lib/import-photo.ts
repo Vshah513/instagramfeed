@@ -64,9 +64,12 @@ export async function prepare(file: Blob): Promise<Prepared> {
   return { full: a, thumb: b, width, height, stats };
 }
 
-/** Cuts a screenshot of a profile into its posts, all on this device. */
-export async function cutScreenshot(file: Blob): Promise<{ blob: Blob; stats: PhotoStats }[]> {
-  const { findTiles } = await import("./grid-shot");
+export type CutPost = { blob: Blob; stats: PhotoStats };
+export type CutHighlight = { blob: Blob; stats: PhotoStats; print: number[]; name: HTMLCanvasElement | null };
+
+/** Cuts a screenshot of a profile into its posts and highlights, all on this device. */
+export async function cutScreenshot(file: Blob): Promise<{ posts: CutPost[]; highlights: CutHighlight[] }> {
+  const [{ findTiles }, { findHighlights, inkOf }] = await Promise.all([import("./grid-shot"), import("./highlight-shot")]);
   const src = await decode(file);
   const [w, h] = sizeOf(src);
   const c = document.createElement("canvas");
@@ -74,16 +77,57 @@ export async function cutScreenshot(file: Blob): Promise<{ blob: Blob; stats: Ph
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
   ctx.drawImage(src, 0, 0);
   if ("close" in src) src.close();
-  const out: { blob: Blob; stats: PhotoStats }[] = [];
-  for (const r of findTiles(ctx.getImageData(0, 0, w, h))) {
+  const pixels = ctx.getImageData(0, 0, w, h);
+  const cut = (r: { x: number; y: number; w: number; h: number }) => {
     const t = document.createElement("canvas");
     t.width = r.w; t.height = r.h;
     t.getContext("2d")!.drawImage(c, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-    out.push({ blob: await encode(t, 0.94), stats: measure(t, r.w, r.h) });
+    return t;
+  };
+  const posts: CutPost[] = [], highlights: CutHighlight[] = [];
+  const tiles = findTiles(pixels);
+  for (const r of tiles) {
+    const t = cut(r);
+    posts.push({ blob: await encode(t, 0.94), stats: measure(t, r.w, r.h) });
+    t.width = 0;
+  }
+  for (const m of findHighlights(pixels, tiles[0]?.y)) {
+    const t = cut(m.cover);
+    roundOff(t);
+    const stats = measure(t, t.width, t.height);
+    let name: HTMLCanvasElement | null = null;
+    if (m.label) {
+      const ink = inkOf(pixels, m.label);
+      const small = document.createElement("canvas");
+      small.width = ink.width; small.height = ink.height;
+      small.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(ink.data), ink.width, ink.height), 0, 0);
+      // Letters about 40 pixels tall read best.
+      const k = 48 / m.label.h;
+      name = draw(small, Math.round(ink.width * k), Math.round(ink.height * k));
+    }
+    highlights.push({ blob: await encode(t, 0.94), stats, print: m.print, name });
     t.width = 0;
   }
   c.width = 0;
-  return out;
+  return { posts, highlights };
+}
+
+/** Covers the corners outside a round picture, where the ring and page show, with the picture's own colour. */
+function roundOff(c: HTMLCanvasElement) {
+  const ctx = c.getContext("2d")!, r = c.width / 2;
+  const { data } = ctx.getImageData(0, 0, c.width, c.height);
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let a = 0; a < 64; a++) {
+    const x = Math.round(r + Math.cos((a * Math.PI) / 32) * r * 0.92), y = Math.round(r + Math.sin((a * Math.PI) / 32) * r * 0.92), i = (y * c.width + x) * 4;
+    for (let k = 0; k < 3; k++) sum[k] += data[i + k];
+    n++;
+  }
+  ctx.fillStyle = `rgb(${sum.map((v) => Math.round(v / n)).join(" ")})`;
+  ctx.beginPath();
+  ctx.rect(0, 0, c.width, c.height);
+  ctx.arc(r, r, r - 0.5, 0, Math.PI * 2, true);
+  ctx.fill("evenodd");
 }
 
 export async function measureUrl(url: string): Promise<PhotoStats> {

@@ -10,7 +10,7 @@ test.afterAll(async () => { await ctx.close(); expect(problems).toEqual([]); });
 
 type Post = { id: string; status: string; slides: { photoId: string }[] };
 const range = (count: number, from = 0) => Array.from({ length: count }, (_, i) => i + from);
-const shot = async (name: string, o: { posts: number[]; scroll?: number }) => ({ name: `${name}.png`, mimeType: "image/png", buffer: await makeShot({ nav: 230, ...o }) });
+const shot = async (name: string, o: Partial<Parameters<typeof makeShot>[0]> & { posts: number[] }) => ({ name: `${name}.png`, mimeType: "image/png", buffer: await makeShot({ nav: 230, ...o }) });
 const add = () => me.locator("dialog").getByRole("button", { name: /^Add \d+ posts?$/ });
 const posted = async () => ((await state(me)).posts as Post[]).filter((p) => p.status === "posted");
 
@@ -69,5 +69,46 @@ test("a later screenshot adds only what's new, above the rest", async () => {
 test("something that isn't a profile screenshot gets a clear answer", async () => {
   await me.getByRole("button", { name: "From screenshots" }).click();
   await me.getByTestId("screenshots").setInputFiles([{ name: "x.jpg", mimeType: "image/jpeg", buffer: await makePhoto(5) }]);
-  await expect(me.getByText(/^No complete rows of posts found/)).toBeVisible({ timeout: 30_000 });
+  await expect(me.getByText(/^No posts or highlights found/)).toBeVisible({ timeout: 30_000 });
+});
+
+test("two screenshots of a header become highlights, named and in order, and nothing from it becomes a post", async () => {
+  type H = { id: string; title: string; kind: string; photoId: string };
+  const highlights = async () => (await state(me)).highlights as H[];
+  const all = ["Travel", "Boston", "Food", "Film", "Kenya", "Home"].map((title, i) => i === 2 || i === 3 ? { title, color: "#e8dfd0" } : { title, photo: 60 + i });
+  const top = { posts: [30, 31, 10], extras: true, highlights: all, nav: 0, floating: true };
+  const dialog = me.locator("dialog").last();
+  await me.reload();
+  const before = (await state(me)).posts.length;
+  await me.getByRole("button", { name: "New", exact: true }).click();
+  await me.getByRole("button", { name: "Add from a screenshot" }).click();
+  await me.getByTestId("screenshots").last().setInputFiles([await shot("top", { ...top, own: true })]);
+  await expect(dialog.getByRole("button", { name: "Add 3 highlights", exact: true })).toBeVisible({ timeout: 30_000 });
+  await me.getByTestId("screenshots").last().setInputFiles([await shot("slid", { ...top, own: true, slide: 640 })]);
+  await expect(dialog.getByRole("button", { name: "Add 6 highlights", exact: true })).toBeVisible({ timeout: 30_000 });
+  for (const [i, h] of all.entries()) await expect(dialog.getByLabel(`Name of highlight ${i + 1}`)).toHaveValue(h.title, { timeout: 30_000 });
+  await noAxe(me, "highlights");
+  await me.screenshot({ path: test.info().outputPath("highlights.png") });
+  await dialog.getByLabel("Name of highlight 5").fill("Nairobi");
+  await dialog.getByRole("button", { name: "Highlight 6", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add 5 highlights", exact: true }).click();
+  await expect(me.getByText("5 highlights added")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await highlights()).map((h) => h.title)).toEqual(["Travel", "Boston", "Food", "Film", "Nairobi"]);
+  expect((await highlights()).every((h) => h.kind === "photo" && h.photoId)).toBe(true);
+  expect((await state(me)).posts).toHaveLength(before);
+  await expect(me.locator("dialog")).toHaveCount(0);
+  await me.screenshot({ path: test.info().outputPath("profile.png") });
+
+  // Covers belong to their highlights, so they don't turn up as photos to post.
+  await tab(me, "Workshop");
+  await expect(me.getByRole("button", { name: "Loose photo" })).toHaveCount(0);
+  await tab(me, "Feed");
+
+  // A new one at the front of a later screenshot goes to the front here. The renamed one is still recognised.
+  await me.getByRole("button", { name: "From screenshots" }).click();
+  await me.getByTestId("screenshots").last().setInputFiles([await shot("later", { ...top, highlights: [{ title: "Sea", photo: 70 }, ...all.slice(0, 5)] })]);
+  await expect(dialog.getByRole("button", { name: "Add 1 highlight", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByLabel("Name of highlight 1")).toHaveValue("Sea", { timeout: 30_000 });
+  await dialog.getByRole("button", { name: "Add 1 highlight", exact: true }).click();
+  await expect.poll(async () => (await highlights()).map((h) => h.title)).toEqual(["Sea", "Travel", "Boston", "Food", "Film", "Nairobi"]);
 });

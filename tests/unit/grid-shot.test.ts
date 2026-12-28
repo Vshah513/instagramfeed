@@ -41,6 +41,23 @@ describe.each([["light", false], ["dark", true]])("a %s profile", (_, dark) => {
     expect(got).toHaveLength(12);
     for (const r of got) expect(Math.abs(r.w - r.h)).toBeLessThan(6);
   });
+  // A real header is crowded, and its panels can line up in threes. None of them may come out as posts.
+  const crowded = { dark, extras: true, own: true, pins: true, highlights: ["Travel", "Boston", "Food", "Film"].map((title, i) => ({ title, photo: 60 + i })) };
+  it.each([[4 / 3, 1179, 2556, 0], [4 / 3, 1290, 2796, 75], [1, 1080, 2340, 0], [5 / 4, 828, 1792, 75]])("never takes the header for posts (%f, %i wide)", async (shape, width, height, jpeg) => {
+    const o = { ...crowded, shape, width, height, jpeg, gap: width > 1000 ? 3 : 2 };
+    expect(await read(await makeShot({ ...o, posts: [] }))).toEqual([]);
+    expect(await read(await makeShot({ ...o, posts: range(3), nav: Math.round(width * 0.2) }))).toEqual([]);
+    // Scrolled so the header and the grid share the screen: only the grid counts, at its own shape.
+    const got = await read(await makeShot({ ...o, posts: range(15), scroll: Math.round(width * 0.7) }));
+    expect(got.length).toBeGreaterThanOrEqual(3);
+    for (const r of got) expect(Math.abs(r.h / r.w - shape)).toBeLessThan(0.03);
+  });
+  it("leaves out rows with Instagram's floating bar over them", async () => {
+    // Four whole rows are on the screen, but the last runs beneath the floating bar.
+    const o = { posts: range(18), dark, scroll: 1850 };
+    expect(await names(await makeShot(o), range(18))).toEqual(range(12, 6).map((n) => [n]));
+    expect(await names(await makeShot({ ...o, floating: true }), range(18))).toEqual(range(9, 6).map((n) => [n]));
+  });
   it("finds nothing on a profile with no posts", async () => {
     expect(await read(await makeShot({ posts: [], dark }))).toEqual([]);
   });
@@ -52,7 +69,7 @@ it("finds nothing in an ordinary photo", async () => {
 
 describe("stitch", () => {
   const all = Promise.all(range(12).map(async (n) => ({ n, stats: await measure(await makePhoto(n, 600, 800)) })));
-  const join = async (...shots: number[][]) => { const p = await all; return stitch(shots.map((s) => s.map((n) => p[n]))).map((t) => t.n); };
+  const join = async (...shots: number[][]) => { const p = await all; return stitch(shots.map((s) => s.map((n) => p[n])), (a, b) => sameTile(a.stats, b.stats)).map((t) => t.n); };
   it("tells every test photo apart", async () => {
     const p = await all;
     for (const a of p) for (const b of p) expect(sameTile(a.stats, b.stats)).toBe(a.n === b.n);

@@ -25,14 +25,15 @@ export function ImportButton({ onDone, className, children, tone = "soft" }: {
   );
 }
 
-/** Photos not yet in any post. For friends, that also means only their own unsent uploads plus the shared tray. */
+/** Photos not yet in any post, or in use as a profile or highlight picture. For friends, that also means only their own unsent uploads plus the shared tray. */
 export function useLoose() {
   const { state } = useProof();
   const used = new Set(state.posts.flatMap((p) => [...p.slides, ...p.alternates].map((f) => f.photoId)));
+  const covers = new Set(state.highlights.map((h) => h.photoId));
   const offered = new Set(state.suggestions.filter((s) => s.status === "open")
     .flatMap((s) => ("photoIds" in s.action && s.action.type !== "orderSlides" ? s.action.photoIds : [])));
   return state.photos.filter((p) =>
-    p.addedBy !== "instagram" && p.id !== state.profile.avatarPhotoId && !used.has(p.id)
+    p.addedBy !== "instagram" && p.id !== state.profile.avatarPhotoId && !covers.has(p.id) && !used.has(p.id)
     && (p.approved || (p.addedBy === state.me.id && !offered.has(p.id))));
 }
 
