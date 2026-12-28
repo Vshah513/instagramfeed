@@ -6,6 +6,7 @@ import { setUi, useIgDark, useUi } from "@/lib/ui";
 import { Eye, Glyph, Grid as GridIcon, Moon, Plus, Reel, Sun, Tagged } from "../icons";
 import { ImportButton } from "../photo-picker";
 import { Framed, GridCrop, IconButton, cx } from "../ui";
+import { GridImport } from "./grid-import";
 import { HighlightEditor } from "./highlight-editor";
 import { ProfileEditor } from "./profile-editor";
 import { ProfileGrid } from "./grid";
@@ -97,16 +98,13 @@ export function Replica() {
       )}
       {isOwner && !clean && !state.instagram?.connected && (
         <div className="px-4 py-7 text-center text-(--ig-dim)">
-          <p className="mx-auto mb-3 max-w-[34ch]">Want the rest of your feed here? Add posts you&apos;ve already shared, newest last.</p>
-          <ImportButton className="bg-(--ig-fill)! text-(--ig-ink)!" onDone={async (ids) => {
-            const last = state.posts.filter((x) => x.source === "planned").length;
-            for (const [i, photoId] of ids.entries()) {
-              const id = makeId();
-              void act({ type: "createPost", id, photoIds: [photoId], caption: "" });
-              void act({ type: "updatePost", postId: id, status: "posted" });
-              void act({ type: "movePost", postId: id, index: Math.min(500, last + i) });
-            }
-          }}>Add past posts</ImportButton>
+          <p className="mx-auto mb-3 max-w-[34ch]">Bring in the posts you&apos;ve already shared, so you can see new ones next to them.</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <GridImport className="bg-(--ig-fill)! text-(--ig-ink)!">From screenshots</GridImport>
+            <ImportButton className="bg-(--ig-fill)! text-(--ig-ink)!" onDone={async (ids) => {
+              if (ids.length) void act({ type: "addPastPosts", posts: ids.slice(0, 300).map((photoId) => ({ id: makeId(), photoId })), ratio: "4:5", before: null });
+            }}>From your photos</ImportButton>
+          </div>
         </div>
       )}
 

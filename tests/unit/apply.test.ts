@@ -56,6 +56,7 @@ describe("permissions", () => {
       { type: "invite", name: "Mallory" },
       { type: "revoke", personId: "person-lee" },
       { type: "updateProfile", name: "Nope" },
+      { type: "addPastPosts", posts: [{ id: "post-9z", photoId: "photo-a" }], ratio: "3:4", before: null },
       { type: "decide", suggestionId: "whatever", accept: true },
     ];
     for (const a of tries) await expect(perform(db, sam, a), a.type).rejects.toMatchObject({ status: 403 });
@@ -201,4 +202,45 @@ it("limits repeated login attempts, then resets", async () => {
   const tries = await Promise.all(Array.from({ length: 10 }, () => allowAttempt(db, "k", 8, 1000, t)));
   expect(tries.filter(Boolean)).toHaveLength(8);
   expect(await allowAttempt(db, "k", 8, 1000, t + 2000)).toBe(true);
+});
+
+describe("past posts", () => {
+  const add = (ids: string[], before: string | null) =>
+    perform(db, owner, { type: "addPastPosts", posts: ids.map((id) => ({ id: `post-${id}`, photoId: `photo-${id}` })), ratio: "3:4", before });
+  const make = async (...ids: string[]) => { for (const id of ids) await photo(`photo-${id}`); };
+
+  it("go at the end in the order given, already marked as posted", async () => {
+    await make("p1", "p2", "p3", "d1");
+    await post("post-d1", "photo-d1");
+    await add(["p1", "p2", "p3"], null);
+    expect(await order()).toEqual(["post-d1", "post-p1", "post-p2", "post-p3"]);
+    expect((await view()).posts.map((p) => p.status).slice(1)).toEqual(["posted", "posted", "posted"]);
+    expect((await view()).posts[1].ratio).toBe("3:4");
+  });
+  it("slot in above a given post without moving the others", async () => {
+    await make("p1", "p2", "p3", "p4", "d1");
+    await post("post-d1", "photo-d1");
+    await add(["p3", "p4"], null);
+    await add(["p1", "p2"], "post-p3");
+    expect(await order()).toEqual(["post-d1", "post-p1", "post-p2", "post-p3", "post-p4"]);
+  });
+  it("can go above the very first post", async () => {
+    await make("p1", "p2");
+    await add(["p2"], null);
+    await add(["p1"], "post-p2");
+    expect(await order()).toEqual(["post-p1", "post-p2"]);
+  });
+  it("still lets a new plan land on top and be moved between them", async () => {
+    await make("p1", "p2", "n1");
+    await add(["p1", "p2"], null);
+    await post("post-n1", "photo-n1");
+    expect((await order())[0]).toBe("post-n1");
+    await perform(db, owner, { type: "movePost", postId: "post-n1", index: 1 });
+    expect(await order()).toEqual(["post-p1", "post-n1", "post-p2"]);
+  });
+  it("adds nothing at all if one photo is missing", async () => {
+    await make("p1");
+    await expect(add(["p1", "gone"], null)).rejects.toThrow();
+    expect(await order()).toEqual([]);
+  });
 });

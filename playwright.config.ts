@@ -5,7 +5,7 @@ const sizes = {
   phone: devices["iPhone 15"],
   laptop: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
 };
-const runs = (["phone", "laptop"] as const).flatMap((size) => ["plan", "friends", "instagram"].map((part) => ({ size, part })))
+const runs = (["phone", "laptop"] as const).flatMap((size) => ["plan", "friends", "instagram", "screenshots"].map((part) => ({ size, part })))
   .map((r, i) => ({ ...r, name: `${r.size}-${r.part}`, port: 3211 + i }));
 
 export default defineConfig({

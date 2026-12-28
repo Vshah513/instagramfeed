@@ -64,6 +64,28 @@ export async function prepare(file: Blob): Promise<Prepared> {
   return { full: a, thumb: b, width, height, stats };
 }
 
+/** Cuts a screenshot of a profile into its posts, all on this device. */
+export async function cutScreenshot(file: Blob): Promise<{ blob: Blob; stats: PhotoStats }[]> {
+  const { findTiles } = await import("./grid-shot");
+  const src = await decode(file);
+  const [w, h] = sizeOf(src);
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  if ("close" in src) src.close();
+  const out: { blob: Blob; stats: PhotoStats }[] = [];
+  for (const r of findTiles(ctx.getImageData(0, 0, w, h))) {
+    const t = document.createElement("canvas");
+    t.width = r.w; t.height = r.h;
+    t.getContext("2d")!.drawImage(c, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    out.push({ blob: await encode(t, 0.94), stats: measure(t, r.w, r.h) });
+    t.width = 0;
+  }
+  c.width = 0;
+  return out;
+}
+
 export async function measureUrl(url: string): Promise<PhotoStats> {
   const img = new Image();
   img.src = url;

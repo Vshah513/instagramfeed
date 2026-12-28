@@ -21,7 +21,10 @@ async function send(mode: "blob" | "local", key: string, body: Blob) {
 }
 
 /** Brings photos in two at a time, which keeps phone memory in check. Returns the ids that made it. */
-export async function importPhotos(files: File[], mode: "blob" | "local"): Promise<string[]> {
+export async function importPhotos(files: File[], mode: "blob" | "local"): Promise<string[]>;
+/** With `aligned`, answers one entry per file, null where one failed. */
+export async function importPhotos(files: File[], mode: "blob" | "local", aligned: true): Promise<(string | null)[]>;
+export async function importPhotos(files: File[], mode: "blob" | "local", aligned = false): Promise<(string | null)[]> {
   const { prepare } = await import("./import-photo");
   const queue = files.filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name))
     .map((file) => ({ id: makeId(), file }));
@@ -50,5 +53,6 @@ export async function importPhotos(files: File[], mode: "blob" | "local"): Promi
   };
   await Promise.all([worker(), worker()]);
   if (failed) toast(failed === 1 ? "One photo couldn't be added." : `${failed} photos couldn't be added.`, "bad");
-  return queue.map((q) => q.id).filter((id) => done.has(id));
+  const ids = queue.map((q) => (done.has(q.id) ? q.id : null));
+  return aligned ? ids : ids.filter((id) => id !== null);
 }

@@ -8,7 +8,7 @@ test.afterAll(async () => { await ctx.close(); expect(problems).toEqual([]); });
 
 test("connect Instagram, sync, and match the planned post", async () => {
   await tab(me, "People");
-  await me.getByRole("button", { name: "Connect" }).click();
+  await me.getByRole("button", { name: "Connect a public account" }).click();
   await me.getByLabel("Access token").fill("bad".padEnd(60, "x"));
   const go = me.locator("dialog").getByRole("button", { name: "Connect" });
   await go.click();

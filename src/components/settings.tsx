@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ago } from "@/lib/ago";
 import { connectInstagram, disconnectInstagram, signOut, syncInstagram, toast, useProof } from "@/lib/store";
 import { useMedia } from "@/lib/ui";
+import { GridImport } from "./profile/grid-import";
 import { Button, Field, Sheet, inputClass } from "./ui";
 
 export function Settings() {
@@ -70,12 +71,13 @@ function Instagram() {
   return (
     <div>
       <h2 className="heading">Instagram</h2>
-      <p className="quiet mt-1">{!ig.connected ? "Connect it to see your real posts under the ones you're planning. It can only read, never post."
+      <p className="quiet mt-1">{!ig.connected ? "Bring in the posts you've already shared, from screenshots of your profile. Your account can stay private."
         : busy ? "Bringing in your posts…" : ig.lastSyncAt ? `Last updated ${ago(ig.lastSyncAt)}` : "Connected"}</p>
       {ig.error && !busy && <p role="alert" className="mt-2 text-[#a3231b] dark:text-[#ff9b92]">{ig.error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {ig.connected && <Button className="bg-surface!" disabled={busy} onClick={sync}>Update now</Button>}
-        <Button tone={ig.connected ? "plain" : "soft"} className={ig.connected ? undefined : "bg-surface!"} onClick={() => setOpen(true)}>{ig.connected ? "New key" : "Connect"}</Button>
+        {!ig.connected && <GridImport className="bg-surface!">Use screenshots</GridImport>}
+        <Button tone="plain" onClick={() => setOpen(true)}>{ig.connected ? "New key" : "Connect a public account"}</Button>
         {ig.connected && <Button tone="danger" onClick={() => { if (confirm("Disconnect Instagram? The posts already here will stay.")) void disconnectInstagram(); }}>Disconnect</Button>}
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title="Connect Instagram">{open && <Connect onDone={() => { setOpen(false); void sync(); }} />}</Sheet>
@@ -94,6 +96,7 @@ function Connect({ onDone }: { onDone: () => void }) {
       setBusy(false);
       if (problem) setError(problem); else { setToken(""); onDone(); }
     }}>
+      <p>This is only for public Creator or Business accounts. To stay private, use screenshots instead.</p>
       <p>You only do this once, and it&apos;s easier on a laptop. Meta sometimes renames these buttons, so go with the closest match.</p>
       <ol className="list-decimal space-y-3 pl-5 marker:font-medium">
         <li>In the Instagram app, open Settings, then Account type and tools, and switch to a professional account. Choose Creator. <b className="font-semibold">This makes your account public.</b></li>

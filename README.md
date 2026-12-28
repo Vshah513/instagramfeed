@@ -56,9 +56,11 @@ Keep `AUTH_SECRET` the same. Replacing it signs everyone out, and Instagram has 
 
 Photos are resized on the device before upload, and the app stops accepting them at 5 GB. Storage is billed through your Vercel plan. The database checks slow down and then stop when the app sits idle, so the free tier can sleep.
 
-## Connect Instagram
+## Bring in posts you've already shared
 
-Optional. In the app, go to **People → Instagram → Connect** and follow the steps there. It needs a professional account, which Instagram requires to be public. Access is read-only, and the key renews itself weekly.
+**From screenshots (works with private accounts).** In the Instagram app, open your own profile and screenshot the grid, scrolling a little less than a full screen between shots. In the app, go to **Feed → From screenshots** and choose them. They are cut into posts on the device, overlaps are joined, and posts already here are skipped. Only complete rows are read, and the pictures are as sharp as the screenshot, which is enough for the grid.
+
+**With a key (public accounts only).** **People → Instagram → Connect a public account** syncs through Instagram's official API. It needs a Creator or Business account, which Instagram requires to be public. Access is read-only, and the key renews itself weekly.
 
 ## Work on it
 

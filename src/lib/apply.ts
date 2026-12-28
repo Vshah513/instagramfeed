@@ -186,6 +186,22 @@ async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<R
       await writeSlideOrder(db, a.postId, slides.filter((s) => s !== a.photoId));
       break;
     }
+    case "addPastPosts": {
+      const ids = a.posts.map((p) => p.photoId);
+      await requirePhotos(db, ids);
+      const order = await db.select({ id: posts.id, rank: posts.rank }).from(posts).where(eq(posts.source, "planned"))
+        .orderBy(asc(posts.rank), desc(posts.createdAt)).for("update");
+      const at = a.before ? order.findIndex((p) => p.id === a.before) : -1;
+      // Ranks are fractions, so new posts can slot in between two others without moving either.
+      const high = at >= 0 ? order[at].rank : null;
+      const low = at > 0 ? order[at - 1].rank : high !== null ? high - 1 : (order.at(-1)?.rank ?? 0);
+      const step = high !== null ? (high - low) / (a.posts.length + 1) : 1;
+      const [{ last }] = await db.select({ last: max(posts.rank) }).from(posts).where(eq(posts.source, "planned"));
+      const from = high !== null ? low : Math.max(low, last ?? 0);
+      await db.insert(posts).values(a.posts.map((p, i) => ({ id: p.id, status: "posted" as const, ratio: a.ratio, rank: from + step * (i + 1) })));
+      await db.insert(postPhotos).values(a.posts.map((p) => ({ postId: p.id, photoId: p.photoId })));
+      break;
+    }
     case "linkPost": {
       // The planned post becomes the live one, so its photos, notes, comments and credits all stay.
       const mine = await planned(db, a.postId);

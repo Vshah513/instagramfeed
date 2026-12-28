@@ -73,6 +73,11 @@ export const action = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("removeFromPost"), postId: id, photoId: id }),
   z.object({ type: z.literal("deletePost"), postId: id }),
+  /** Posts that are already on Instagram, newest first. They go above `before`, or at the end. */
+  z.object({
+    type: z.literal("addPastPosts"), posts: z.array(z.object({ id, photoId: id })).min(1).max(300),
+    ratio: z.enum(RATIOS), before: id.nullable(),
+  }),
   /** This planned post is that live one. */
   z.object({ type: z.literal("linkPost"), postId: id, instagramPostId: id }),
   z.object({

@@ -23,11 +23,12 @@
 
 * { -webkit-tap-highlight-color: transparent; }
 html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; }
-body {
+/* A sheet can open from inside the profile copy, whose own type must not leak into it. */
+body, dialog.sheet {
   font-family: var(--font-general), ui-sans-serif, system-ui, sans-serif;
-  font-size: 15px; line-height: 1.45; letter-spacing: -0.005em;
-  min-height: 100dvh; overscroll-behavior-y: none;
+  font-size: 15px; line-height: 1.45; letter-spacing: -0.005em; text-align: left;
 }
+body { min-height: 100dvh; overscroll-behavior-y: none; }
 html, body, .bg-paper, .bg-surface { transition: background-color 0.7s var(--ease); }
 button, [role="button"], label[for], select { cursor: pointer; }
 button:disabled { cursor: default; }
