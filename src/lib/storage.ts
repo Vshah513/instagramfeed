@@ -1,4 +1,4 @@
-import { del, get, head, put } from "@vercel/blob";
+import { BlobNotFoundError, del, get, head, put } from "@vercel/blob";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -25,8 +25,7 @@ export async function fileSize(key: string): Promise<number | null> {
   try {
     return usesBlob() ? (await head(key)).size : (await fs.stat(local(key))).size;
   } catch (e) {
-    const err = e as { name?: string; code?: string };
-    if (err.name === "BlobNotFoundError" || err.code === "ENOENT") return null;
+    if (e instanceof BlobNotFoundError || (e as { code?: string }).code === "ENOENT") return null;
     throw e;
   }
 }

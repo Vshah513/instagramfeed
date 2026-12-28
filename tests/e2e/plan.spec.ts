@@ -97,14 +97,17 @@ test("reorder the grid from the keyboard, and it sticks", async () => {
   await me.reload(); await tab(me, "Feed");
   await expect(tiles(me)).toHaveCount(3);
   const before = await order(me);
+  const stored = async () => JSON.stringify((await state(me)).posts);
+  const unsaved = await stored();
   await tiles(me).first().getByRole("button").first().focus();
   await me.keyboard.press("Space"); await me.waitForTimeout(250);
   await me.keyboard.press("ArrowRight"); await me.waitForTimeout(350);
   await me.keyboard.press("Space");
   const wanted = [before[1], before[0], before[2]];
   await expect.poll(() => order(me)).toEqual(wanted);
+  await expect.poll(stored).not.toBe(unsaved); // the screen changes before the save lands
   await me.reload();
-  await expect.poll(() => order(me)).toEqual(wanted);
+  await expect.poll(() => order(me), { timeout: 15_000 }).toEqual(wanted);
 });
 
 test("drag a tile with the pointer", async () => {
