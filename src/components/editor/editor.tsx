@@ -116,7 +116,7 @@ function EditorBody({ post }: { post: Post }) {
         <PostIt post={post} />
         <div className="flex items-center justify-between gap-3">
           {post.status === "posted" ? <p className="flex-1">Marked as posted. <button type="button" className="min-h-11 font-medium text-accent" onClick={() => void act({ type: "updatePost", postId: post.id, status: "ready" })}>Undo</button></p> : <Segmented className="flex-1" label="Status" value={post.status}
-            options={[{ value: "idea", label: "Idea" }, { value: "draft", label: "On the feed" }, { value: "ready", label: "Ready" }]}
+            options={[{ value: "idea", label: "Idea" }, { value: "draft", label: "On feed" }, { value: "ready", label: "Ready" }]}
             onChange={(status) => void act({ type: "updatePost", postId: post.id, status })} />}
           <IconButton label="Delete post" className="text-[#b3261e] dark:text-[#ff9b92]" onClick={() => {
             if (!confirm("Delete this post? Its photos go back to your loose photos.")) return;

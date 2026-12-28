@@ -24,8 +24,8 @@ function ask(label: string): Promise<string> {
   });
 }
 function put(name: string, value: string, replace: boolean) {
-  const args = ["env", "add", name, "production", "--sensitive", ...(replace ? ["--force"] : [])];
-  const r = spawnSync("vercel", args, { input: value, stdio: ["pipe", "ignore", "pipe"], encoding: "utf8" });
+  const args = ["--yes", "vercel@latest", "env", "add", name, "production", "--sensitive", ...(replace ? ["--force"] : [])];
+  const r = spawnSync("npx", args, { input: value, stdio: ["pipe", "ignore", "pipe"], encoding: "utf8" });
   if (r.status === 0) return console.log(`  ${name} set`);
   if (!replace && /already (exists|been added)/i.test(r.stderr)) return console.log(`  ${name} kept as it was`);
   throw new Error(`Vercel didn't accept ${name}. ${r.stderr.trim().split("\n").pop() ?? ""}`);

@@ -16,11 +16,13 @@ type Tone = "solid" | "soft" | "plain" | "danger";
 export function Button({ tone = "soft", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
   return (
     <button type="button" {...p} className={cx(
-      "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-medium transition-[scale,opacity,background-color] duration-150 active:scale-[0.97] disabled:opacity-40",
+      "inline-flex min-h-11 items-center justify-center gap-2 rounded-full text-[15px] font-medium transition-[scale,opacity,background-color] duration-150 active:scale-[0.97] disabled:opacity-40",
+      // A caller's own padding must win, and two padding classes would leave that to chance.
+      !/(^|\s)px-/.test(className ?? "") && (tone === "plain" || tone === "danger" ? "px-3" : "px-5"),
       tone === "solid" && "bg-accent text-accent-ink",
       tone === "soft" && "bg-sunk text-ink",
-      tone === "plain" && "px-3 text-ink",
-      tone === "danger" && "px-3 text-[#b3261e] dark:text-[#ff9b92]",
+      tone === "plain" && "text-ink",
+      tone === "danger" && "text-[#b3261e] dark:text-[#ff9b92]",
       className,
     )} />
   );
@@ -40,7 +42,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
     <div role="radiogroup" aria-label={label} className={cx("flex rounded-full bg-sunk p-1", className)}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={cx("relative min-h-9 flex-1 rounded-full px-3 text-[14px] font-medium transition-colors", o.value === value ? "text-ink" : "text-ink2")}>
+          className={cx("relative min-h-9 flex-1 rounded-full px-2 text-[14px] whitespace-nowrap font-medium transition-colors", o.value === value ? "text-ink" : "text-ink2")}>
           {o.value === value && <motion.span layoutId={id} transition={stiff} className="absolute inset-0 rounded-full bg-surface shadow-[0_1px_4px_rgb(0_0_0/0.1)]" />}
           <span className="relative">{o.label}</span>
         </button>

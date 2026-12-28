@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Proof
 
-## Getting Started
+Plan an Instagram post, see it on a copy of your profile, and let a few invited friends weigh in.
 
-First, run the development server:
+- **Workshop:** import photos, build single posts or carousels, crop, write the caption.
+- **Feed:** your profile with planned posts above your real ones. Drag to rearrange, style highlight icons, switch between light and dark.
+- **People:** one private link per friend. They can suggest and comment. Nothing changes until you accept it.
+- **Second Eye:** fixed rules that run on your device and explain each tip. No AI model and no credits.
+
+"Proof" is a working name. To change it, search for `Proof` in `src/`.
+
+## Run it on this computer
+
+Needs Node 22 or later.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and sign in with `proof`. That passphrase only works locally. Photos and data stay in `.data/`; delete the folder to start over.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Put it online
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+It runs on Vercel, with a Neon database and a **private** Vercel Blob store connected to the project.
 
-## Learn More
+1. Link the folder: `npx vercel@latest link`
+2. Add the database: `npx vercel@latest integration add neon -e production --no-env-pull`. The last part matters: without it, running the app on this computer would use your real data.
+3. Add photo storage: `npx vercel@latest blob create-store proof-photos --access private -e production`
+4. Set your passphrase: `npm run setup:secrets`. You type it in the terminal, hidden. Only its hash is sent.
+5. Deploy: `npx vercel@latest deploy --prod`. Database changes are applied during the production build.
 
-To learn more about Next.js, take a look at the following resources:
+To change the passphrase, repeat steps 4 and 5. This signs out every device you use; friends stay signed in.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Setting | What it's for |
+|---|---|
+| `DATABASE_URL` | Added by Neon |
+| `BLOB_READ_WRITE_TOKEN` | Added by Vercel Blob |
+| `OWNER_PASSPHRASE_HASH`, `AUTH_SECRET`, `CRON_SECRET` | Added by `npm run setup:secrets` |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Keep `AUTH_SECRET` the same. Replacing it signs everyone out, and Instagram has to be connected again.
 
-## Deploy on Vercel
+## Costs
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Photos are resized on the device before upload, and the app stops accepting them at 5 GB. Storage is billed through your Vercel plan. The database checks slow down and then stop when the app sits idle, so the free tier can sleep.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Connect Instagram
+
+Optional. In the app, go to **People → Instagram → Connect** and follow the steps there. It needs a professional account, which Instagram requires to be public. Access is read-only, and the key renews itself weekly.
+
+## Work on it
+
+```bash
+npm test            # rules, permissions, suggestions, Instagram sync
+npm run test:e2e    # builds, then runs phone and laptop browsers
+npm run lint
+npm run db:generate # after editing src/db/schema.ts
+```
+
+Every change, from anyone, is one of the actions in `src/lib/actions.ts` and goes through `perform` in `src/lib/apply.ts`, which decides who may do what. A suggestion is a stored action; accepting it runs the same code your own edit would.
+
+Gradient adapted from Scumble by GetLayers. Typeface: General Sans, from Fontshare.

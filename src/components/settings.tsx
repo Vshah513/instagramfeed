@@ -15,7 +15,7 @@ export function Settings() {
       {s && (
         <div>
           <h2 className="heading">Photo storage</h2>
-          <p className="quiet num mt-1">{size(s.used)} of {size(s.limit)} used. It stops there, so it can&apos;t run up a bill.</p>
+          <p className="quiet num mt-1">{size(s.used)} of {size(s.limit)} used. New photos stop at the limit, to keep storage costs small.</p>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-sunk" aria-hidden="true"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(1, Math.min(100, (s.used / s.limit) * 100))}%` }} /></div>
         </div>
       )}
@@ -74,8 +74,8 @@ function Instagram() {
         : busy ? "Bringing in your posts…" : ig.lastSyncAt ? `Last updated ${ago(ig.lastSyncAt)}` : "Connected"}</p>
       {ig.error && !busy && <p role="alert" className="mt-2 text-[#a3231b] dark:text-[#ff9b92]">{ig.error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        {ig.connected && <Button disabled={busy} onClick={sync}>Update now</Button>}
-        <Button tone={ig.connected ? "plain" : "soft"} onClick={() => setOpen(true)}>{ig.connected ? "New key" : "Connect"}</Button>
+        {ig.connected && <Button className="bg-surface!" disabled={busy} onClick={sync}>Update now</Button>}
+        <Button tone={ig.connected ? "plain" : "soft"} className={ig.connected ? undefined : "bg-surface!"} onClick={() => setOpen(true)}>{ig.connected ? "New key" : "Connect"}</Button>
         {ig.connected && <Button tone="danger" onClick={() => { if (confirm("Disconnect Instagram? The posts already here will stay.")) void disconnectInstagram(); }}>Disconnect</Button>}
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title="Connect Instagram">{open && <Connect onDone={() => { setOpen(false); void sync(); }} />}</Sheet>
@@ -94,7 +94,7 @@ function Connect({ onDone }: { onDone: () => void }) {
       setBusy(false);
       if (problem) setError(problem); else { setToken(""); onDone(); }
     }}>
-      <p>This takes about ten minutes, once, and it&apos;s easier on a laptop. Meta sometimes renames these buttons, so go with the closest match.</p>
+      <p>You only do this once, and it&apos;s easier on a laptop. Meta sometimes renames these buttons, so go with the closest match.</p>
       <ol className="list-decimal space-y-3 pl-5 marker:font-medium">
         <li>In the Instagram app, open Settings, then Account type and tools, and switch to a professional account. Choose Creator. <b className="font-semibold">This makes your account public.</b></li>
         <li>Go to <a className="font-medium text-accent underline underline-offset-4" href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">developers.facebook.com/apps</a>, sign in, and create an app. Pick the use case Other, then the type Business.</li>
