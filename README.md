@@ -32,6 +32,18 @@ It runs on Vercel, with a Neon database and a **private** Vercel Blob store conn
 
 To change the passphrase, repeat steps 4 and 5. This signs out every device you use; friends stay signed in.
 
+### Two copies
+
+Each copy has one owner and one Instagram, with its own project, database, photo store and passphrase. The two share nothing except this code.
+
+| Copy | Vercel project |
+|---|---|
+| First | `proof` (this folder is linked to it) |
+| Second | `proof-2` |
+
+- Update both: `npm run deploy:all`
+- Change the second passphrase: `npm run setup:secrets -- proof-2`, then `npm run deploy:all`
+
 | Setting | What it's for |
 |---|---|
 | `DATABASE_URL` | Added by Neon |

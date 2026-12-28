@@ -12,6 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "setup:secrets": "tsx scripts/secrets.ts",
+    "deploy:all": "npx --yes vercel@latest deploy --prod --yes && npx --yes vercel@latest deploy --prod --yes --project proof-2",
     "vercel-build": "tsx scripts/migrate.ts && next build"
   },
   "dependencies": {

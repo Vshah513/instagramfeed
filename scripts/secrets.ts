@@ -5,6 +5,7 @@ import { hashPassphrase } from "../src/lib/secrets";
 /**
  * Sets this project's production secrets on Vercel. Run it yourself: the passphrase is typed here,
  * hidden, and only its hash leaves this computer. Nothing secret is printed.
+ * For another copy of the app, name its project: npm run setup:secrets -- proof-2
  */
 function ask(label: string): Promise<string> {
   const { stdin, stdout } = process;
@@ -23,8 +24,10 @@ function ask(label: string): Promise<string> {
     stdin.on("data", on);
   });
 }
+const target = process.argv[2];
+const project = target ? ["--project", target] : [];
 function vercel(args: string[], input = "") {
-  const r = spawnSync("npx", ["--yes", "vercel@latest", ...args], { input, encoding: "utf8" });
+  const r = spawnSync("npx", ["--yes", "vercel@latest", ...args, ...project], { input, encoding: "utf8" });
   return { ok: r.status === 0, text: `${r.stdout ?? ""}\n${r.stderr ?? ""}` };
 }
 function put(name: string, value: string) {
@@ -33,11 +36,13 @@ function put(name: string, value: string) {
   console.log(`  ${name} set`);
 }
 async function main() {
+  if (target && !/^[a-z0-9-]+$/.test(target)) throw new Error("That isn't a project name.");
+  console.log(`Setting the passphrase for ${target ?? "the project linked to this folder"}.`);
   const pass = await ask("Choose a passphrase (at least 10 characters): ");
   if (pass.trim().length < 10) throw new Error("That's too short. Four random words work well.");
   if ((await ask("Type it again: ")) !== pass) throw new Error("Those didn't match. Nothing was changed.");
   const now = vercel(["env", "ls", "production"]);
-  if (!now.ok) throw new Error("Couldn't read this project's settings on Vercel. Nothing was changed.");
+  if (!now.ok) throw new Error("Couldn't read that project's settings on Vercel. Nothing was changed.");
   put("OWNER_PASSPHRASE_HASH", hashPassphrase(pass));
   // Replacing these would sign everyone out and make a saved Instagram key unreadable, so they're only set once.
   for (const [name, bytes] of [["AUTH_SECRET", 48], ["CRON_SECRET", 32]] as const) {
