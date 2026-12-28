@@ -18,7 +18,7 @@ export function LiveMatch() {
   const todo = useMemo(() => {
     const live = state.posts.filter((p) => p.source === "instagram"
       && photo.get(p.slides[0]?.photoId)?.addedBy === "instagram" && photo.get(p.slides[0]?.photoId)?.stats);
-    const mine = state.posts.filter((p) => p.source === "planned" && p.status !== "idea");
+    const mine = state.posts.filter((p) => p.kind === "post" && p.source === "planned" && p.status !== "idea");
     return JSON.stringify({ live, mine }, (k, v) => (["comments", "reactions", "caption", "notes"].includes(k) ? undefined : v));
   }, [state, photo]);
 

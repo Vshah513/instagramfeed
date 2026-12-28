@@ -20,7 +20,8 @@ test("sign in", async () => {
   await expect(me).toHaveURL(/enter/);
   await me.getByLabel("Passphrase").fill("wrong");
   await me.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(me.getByText("That's not it.")).toBeVisible();
+  // The first request also sets up this run's database.
+  await expect(me.getByText("That's not it.")).toBeVisible({ timeout: 25_000 });
   await noAxe(me, "enter");
   await me.getByLabel("Passphrase").fill("proof");
   await me.getByRole("button", { name: "Open", exact: true }).click();

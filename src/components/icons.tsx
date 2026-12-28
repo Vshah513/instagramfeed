@@ -11,6 +11,12 @@ const P = (d: string, extra?: React.ReactNode) =>
     );
   };
 export const Plus = P("M12 5v14M5 12h14");
+export const Note = P("M9 17.500V6l10-2v11.500M9 17.500a2.500 2.500 0 11-5 0 2.500 2.500 0 015 0zM19 15.500a2.500 2.500 0 11-5 0 2.500 2.500 0 015 0z");
+export const Play = P("M8 5.500v13l10.500-6.500z");
+export const Pause = P("M9 5.500v13M15 5.500v13");
+export const SoundOn = P("M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 010 6M18 6.500a7.800 7.800 0 010 11");
+export const SoundOff = P("M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5");
+export const Next = P("M9 5l7 7-7 7");
 export const Close = P("M6 6l12 12M18 6L6 18");
 export const Check = P("M5 12.5l4.5 4.5L19 7.5");
 export const Back = P("M15 5l-7 7 7 7");

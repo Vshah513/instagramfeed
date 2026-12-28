@@ -27,7 +27,7 @@ export async function readState(db: DB, actor: Actor) {
 
   const frames = (postId: string, role: "slide" | "alternate") =>
     pp.filter((r) => r.postId === postId && r.role === role)
-      .map(({ photoId, focusX, focusY, zoom }) => ({ photoId, focusX, focusY, zoom }));
+      .map(({ photoId, focusX, focusY, zoom, fit }) => ({ photoId, focusX, focusY, zoom, ...(fit ? { fit: fit as boolean } : {}) }));
 
   const base = prof[0];
   return {
@@ -42,7 +42,7 @@ export async function readState(db: DB, actor: Actor) {
     },
     photos: ph.map(({ id, addedBy, approved, width, height, stats }) => ({ id, addedBy, approved, width, height, stats })),
     posts: po.map((p) => ({
-      id: p.id, source: p.source, status: p.status, caption: p.caption, notes: owner ? p.notes : "",
+      id: p.id, kind: p.kind, song: p.song, source: p.source, status: p.status, caption: p.caption, notes: owner ? p.notes : "",
       ratio: p.ratio, takenAt: p.takenAt?.toISOString() ?? null, permalink: p.permalink, igSlides: p.igSlides,
       pinned: p.pinned, hidden: p.hidden, credits: p.credits,
       slides: frames(p.id, "slide"), alternates: frames(p.id, "alternate"),

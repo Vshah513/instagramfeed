@@ -7,7 +7,9 @@ import path from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DB } from "@/db";
 import * as schema from "@/db/schema";
-import type { Action } from "@/lib/actions";
+import { eq } from "drizzle-orm";
+import { action, type Action } from "@/lib/actions";
+import { feedOf, predict, storiesOf } from "@/lib/optimistic";
 import { perform } from "@/lib/apply";
 import { allowAttempt, type Actor } from "@/lib/auth";
 import { readState } from "@/lib/state";
@@ -43,6 +45,73 @@ const post = (id: string, ...photoIds: string[]) =>
 const view = (a: Actor = owner) => readState(db, a);
 const order = async () => (await view()).posts.map((p) => p.id);
 const slides = async (id: string) => (await view()).posts.find((p) => p.id === id)!.slides.map((s) => s.photoId);
+
+const tune = {
+  id: 1640157165, title: "Golden Hour", artist: "Sample Artist", part: "",
+  art: "https://is1-ssl.mzstatic.com/image/a.jpg", preview: "https://audio-ssl.itunes.apple.com/a.m4a", link: "https://music.apple.com/us/album/a/1",
+};
+const find = async (id: string, as: Actor = owner) => (await view(as)).posts.find((p) => p.id === id)!;
+
+describe("songs and stories", () => {
+  it("allows twenty photos in a post and refuses the next one", async () => {
+    const ids = Array.from({ length: 21 }, (_, i) => `photo-n${i}`);
+    for (const id of ids) await photo(id);
+    await post("post-20", ...ids.slice(0, 20));
+    expect(await slides("post-20")).toEqual(ids.slice(0, 20));
+    await expect(perform(db, owner, { type: "addPhotos", postId: "post-20", photoIds: [ids[20]], role: "slide" })).rejects.toThrow(/20 photos/);
+    expect(action.safeParse({ type: "createPost", id: "post-21", photoIds: ids, caption: "" }).success).toBe(false);
+  });
+
+  it("keeps a song on a post, and takes it off again", async () => {
+    await photo("photo-a"); await post("post-1a", "photo-a");
+    await perform(db, owner, { type: "setSong", postId: "post-1a", song: tune });
+    expect((await find("post-1a")).song).toEqual(tune);
+    await perform(db, owner, { type: "setSong", postId: "post-1a", song: null });
+    expect((await find("post-1a")).song).toBeNull();
+  });
+
+  it("only takes song links that point at Apple", () => {
+    const set = (over: object) => action.safeParse({ type: "setSong", postId: "post-1a", song: { ...tune, ...over } }).success;
+    expect(set({})).toBe(true);
+    for (const bad of ["https://evil.example/a.m4a", "http://audio-ssl.itunes.apple.com/a", "https://itunes.apple.com.evil.example/a", "https://evilitunes.apple.com.x/a", "javascript:alert(1)"]) {
+      expect(set({ preview: bad }), bad).toBe(false); expect(set({ art: bad }), bad).toBe(false); expect(set({ link: bad }), bad).toBe(false);
+    }
+  });
+
+  it("lets a friend suggest a song, but not set one", async () => {
+    await photo("photo-a"); await post("post-1a", "photo-a");
+    await expect(perform(db, sam, { type: "setSong", postId: "post-1a", song: tune })).rejects.toMatchObject({ status: 403 });
+    await perform(db, sam, { type: "suggest", action: { type: "setSong", postId: "post-1a", song: tune }, note: "" });
+    expect((await find("post-1a")).song).toBeNull();
+    await perform(db, owner, { type: "decide", suggestionId: (await view()).suggestions[0].id, accept: true });
+    expect(await find("post-1a")).toMatchObject({ song: tune, credits: ["person-sam"] });
+  });
+
+  it("makes a story screen-shaped and off the grid, showing wider photos whole", async () => {
+    await photo("photo-a"); await photo("photo-b"); await photo("photo-c");
+    await db.update(schema.photos).set({ width: 1080, height: 1920 }).where(eq(schema.photos.id, "photo-b"));
+    const make: Action = { type: "createPost", id: "story-1", photoIds: ["photo-a", "photo-b"], caption: "", kind: "story" };
+    const guess = predict(await view(), make);
+    await perform(db, owner, make);
+    const s = await find("story-1");
+    expect(s).toMatchObject({ kind: "story", ratio: "9:16" });
+    expect(s.slides.map((f) => !!f.fit)).toEqual([true, false]);
+    expect(guess.posts[0].slides).toEqual(s.slides);
+    await perform(db, owner, { type: "addPhotos", postId: "story-1", photoIds: ["photo-c"], role: "slide" });
+    expect((await find("story-1")).slides[2].fit).toBe(true);
+    await perform(db, owner, { type: "framePhoto", postId: "story-1", photoId: "photo-a", focusX: 0.2, focusY: 0.5, zoom: 1, fit: false });
+    expect((await find("story-1")).slides[0].fit).toBeUndefined();
+    await expect(perform(db, owner, { type: "updatePost", postId: "story-1", ratio: "1:1" })).rejects.toThrow();
+    await expect(perform(db, owner, { type: "updatePost", postId: "story-1", pinned: true })).rejects.toThrow();
+
+    expect(storiesOf(await view())).toEqual([]);
+    await perform(db, owner, { type: "updatePost", postId: "story-1", status: "draft" });
+    expect(storiesOf(await view()).map((p) => p.id)).toEqual(["story-1"]);
+    expect(feedOf(await view())).toEqual([]);
+    await perform(db, owner, { type: "updatePost", postId: "story-1", status: "posted" });
+    expect(storiesOf(await view())).toEqual([]);
+  });
+});
 
 describe("permissions", () => {
   it("refuses every owner-only action from a friend", async () => {

@@ -8,15 +8,17 @@ import { setUi } from "@/lib/ui";
 import { Link as LinkIcon, Plus } from "./icons";
 import { ago } from "@/lib/ago";
 import { InstallHint, Settings, SignOut } from "./settings";
+import { SongCard } from "./song";
 import { Button, Field, Framed, GridCrop, Sheet, cx, inputClass } from "./ui";
 
 export function describe(a: Suggestible): string {
   switch (a.type) {
-    case "createPost": return a.photoIds.length > 1 ? `a new post with ${a.photoIds.length} photos` : "a new post";
+    case "createPost": return a.kind === "story" ? "a new story" : a.photoIds.length > 1 ? `a new post with ${a.photoIds.length} photos` : "a new post";
     case "addPhotos": return a.role === "alternate" ? "another cover option" : a.photoIds.length > 1 ? `adding ${a.photoIds.length} photos` : "adding a photo";
     case "setCover": return "a different cover";
     case "orderSlides": return "a new photo order";
     case "setCaption": return "a caption";
+    case "setSong": return a.song ? `the song “${a.song.title}”` : "no song";
     case "movePost": return "a new spot in the grid";
   }
 }
@@ -56,7 +58,7 @@ function Review({ s, state }: { s: Suggestion; state: State }) {
   const shown = (st: State): State => (a.type === "createPost" ? { ...st, posts: st.posts.map((p) => (p.id === id ? { ...p, status: "draft" as const } : p)) } : st);
   const before = state.posts.find((p) => p.id === id);
   const then = after.posts.find((p) => p.id === id);
-  const onGrid = a.type === "createPost" || a.type === "movePost" || (a.type === "setCover" && before?.status !== "idea");
+  const onGrid = (a.type === "createPost" && a.kind !== "story") || a.type === "movePost" || (a.type === "setCover" && before?.status !== "idea");
   return (
     <li className="rounded-(--radius-card) bg-surface p-4">
       <p><b className="font-semibold">{who(s.personId)}</b> suggests {describe(a)}</p>
@@ -65,10 +67,12 @@ function Review({ s, state }: { s: Suggestion; state: State }) {
         {a.type === "setCaption" ? (
           <><Side label="Now"><p className="quiet line-clamp-6 text-[14px] whitespace-pre-wrap">{before?.caption || "No caption"}</p></Side>
             <Side label="Suggested"><p className="line-clamp-6 text-[14px] whitespace-pre-wrap">{a.caption || "No caption"}</p></Side></>
+        ) : a.type === "setSong" ? (
+          <div className="col-span-2 space-y-3">{a.song && <SongCard song={a.song} />}<p className="quiet text-[14px]">{before?.song ? `Instead of ${before.song.title} by ${before.song.artist}` : "There's no song on it yet"}</p></div>
         ) : onGrid ? (
           <><Side label="Now"><MiniGrid posts={feedOf(state)} focus={id} /></Side><Side label="Suggested"><MiniGrid posts={feedOf(shown(after))} focus={id} /></Side></>
         ) : (
-          <><Side label="Now">{before && <MiniSlides post={before} alt={a.type === "addPhotos" && a.role === "alternate"} />}</Side>
+          <><Side label="Now">{!before ? <p className="quiet text-[14px]">Not there yet</p> : <MiniSlides post={before} alt={a.type === "addPhotos" && a.role === "alternate"} />}</Side>
             <Side label="Suggested">{then && <MiniSlides post={then} alt={a.type === "addPhotos" && a.role === "alternate"} fresh={a.type === "addPhotos" ? a.photoIds : []} />}</Side></>
         )}
       </div>

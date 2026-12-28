@@ -7,7 +7,7 @@ import { distance, hexToLab, type Lab } from "../color";
  */
 
 const COLS = 3;
-const RATIO: Record<Ratio, number> = { "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1 };
+const RATIO: Record<Ratio, number> = { "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1, "9:16": 9 / 16 };
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n));
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 

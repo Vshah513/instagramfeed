@@ -18,6 +18,7 @@ export function SlideStrip({ post, selected, onSelect, onAdd }: {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   return (
+    <div>
     <DndContext id={`slides-${post.id}`} sensors={sensors} collisionDetection={closestCenter}
       onDragStart={() => buzz()}
       onDragEnd={({ active, over }) => {
@@ -31,11 +32,13 @@ export function SlideStrip({ post, selected, onSelect, onAdd }: {
               <Framed frame={s} />
             </Thumb>
           ))}
-          <li><button type="button" onClick={onAdd} aria-label="Add photos" disabled={ids.length >= 20}
+          <li className="shrink-0"><button type="button" onClick={onAdd} aria-label="Add photos" disabled={ids.length >= 20}
             className="grid h-20 w-16 place-items-center rounded-[12px] bg-sunk text-ink2 transition-[scale] active:scale-95 disabled:opacity-40"><Plus /></button></li>
         </ul>
       </SortableContext>
     </DndContext>
+    {ids.length > 1 && <p className="quiet num mt-2 text-[14px]">{ids.length >= 20 ? "20 photos, the most Instagram allows." : `${ids.length} of 20 photos.`} Hold and drag to reorder.</p>}
+    </div>
   );
 }
 function Thumb({ id, on, label, onSelect, children }: { id: string; on: boolean; label: string; onSelect: () => void; children: React.ReactNode }) {

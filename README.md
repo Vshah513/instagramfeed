@@ -3,6 +3,8 @@
 Plan an Instagram post, see it on a copy of your profile, and let a few invited friends weigh in.
 
 - **Workshop:** import photos, build single posts or carousels, crop, write the caption.
+- **Preview:** see a post as it will look, with up to 20 photos to swipe and its song playing.
+- **Stories:** plan them the same way and play them from the ring around your profile photo.
 - **Feed:** your profile with planned posts above your real ones. Drag to rearrange, style highlight icons, switch between light and dark.
 - **People:** one private link per friend. They can suggest and comment. Nothing changes until you accept it.
 - **Second Eye:** fixed rules that run on your device and explain each tip. No AI model and no credits.
@@ -61,6 +63,12 @@ Photos are resized on the device before upload, and the app stops accepting them
 **From screenshots (works with private accounts).** In the Instagram app, open your own profile and screenshot the grid, scrolling a little less than a full screen between shots. In the app, go to **Feed → From screenshots** and choose them. They are cut into posts on the device, overlaps are joined, and posts already here are skipped. Only complete rows are read, and the pictures are as sharp as the screenshot, which is enough for the grid.
 
 **With a key (public accounts only).** **People → Instagram → Connect a public account** syncs through Instagram's official API. It needs a Creator or Business account, which Instagram requires to be public. Access is read-only, and the key renews itself weekly.
+
+## Songs
+
+Search and 30-second previews come from Apple's public song search, asked straight from the device. It's free and needs no key, and allows about 20 searches a minute. Apple picks which 30 seconds you hear, so "Part to use" is a note to yourself. Only links are stored, never audio. Apple's terms allow these clips for promoting the song, played from their servers, next to a store link and a credit, so keep both if you change that screen.
+
+Instagram doesn't let other apps attach music. The song is shown when you tap **Post it**, and you add it there by hand.
 
 ## Work on it
 

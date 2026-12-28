@@ -5,6 +5,7 @@ import {
 } from "@/db/schema";
 import { GUEST_ACTIONS, type Action, type Suggestible } from "./actions";
 import { actorId, type Actor } from "./auth";
+import { fitsWhole } from "./story";
 import { newId, newToken, sha256 } from "./secrets";
 import { GUEST_QUOTA_BYTES, MAX_FILE_BYTES, QUOTA_BYTES, deleteFiles, fileSize, photoKey } from "./storage";
 
@@ -58,21 +59,29 @@ async function writeSlideOrder(db: DB, postId: string, ids: string[]) {
   }
 }
 
+const whole = (shots: { id: string; width: number; height: number }[], id: string) => {
+  const s = shots.find((x) => x.id === id);
+  return !!s && fitsWhole(s.width, s.height);
+};
+
 /** Shape changes to a post. Shared by the owner's own edits and accepted suggestions. */
 async function change(db: DB, a: Suggestible) {
   switch (a.type) {
     case "createPost": {
-      await requirePhotos(db, a.photoIds);
+      const shots = await requirePhotos(db, a.photoIds);
+      const story = a.kind === "story";
       if (a.photoIds.length > 20) throw new Refused("Instagram allows 20 photos in a post.");
       const [{ low }] = await db.select({ low: sql<number>`coalesce(min(${posts.rank}), 0)` }).from(posts)
         .where(eq(posts.source, "planned"));
-      await db.insert(posts).values({ id: a.id, caption: a.caption, rank: Number(low) - 1 });
-      await db.insert(postPhotos).values(a.photoIds.map((photoId, rank) => ({ postId: a.id, photoId, rank })));
+      await db.insert(posts).values({
+        id: a.id, caption: a.caption, rank: Number(low) - 1, ...(story ? { kind: "story" as const, ratio: "9:16" as const } : {}),
+      });
+      await db.insert(postPhotos).values(a.photoIds.map((photoId, rank) => ({ postId: a.id, photoId, rank, fit: story && whole(shots, photoId) })));
       return;
     }
     case "addPhotos": {
-      await planned(db, a.postId);
-      await requirePhotos(db, a.photoIds);
+      const p = await planned(db, a.postId);
+      const shots = await requirePhotos(db, a.photoIds);
       const slides = await slidesOf(db, a.postId);
       if (a.role === "slide" && slides.length + a.photoIds.length > 20) {
         throw new Refused("Instagram allows 20 photos in a post.");
@@ -80,7 +89,7 @@ async function change(db: DB, a: Suggestible) {
       const [{ top }] = await db.select({ top: max(postPhotos.rank) }).from(postPhotos)
         .where(and(eq(postPhotos.postId, a.postId), eq(postPhotos.role, a.role)));
       await db.insert(postPhotos).values(
-        a.photoIds.map((photoId, i) => ({ postId: a.postId, photoId, role: a.role, rank: (top ?? -1) + 1 + i })),
+        a.photoIds.map((photoId, i) => ({ postId: a.postId, photoId, role: a.role, rank: (top ?? -1) + 1 + i, fit: p.kind === "story" && whole(shots, photoId) })),
       ).onConflictDoNothing();
       return;
     }
@@ -113,6 +122,10 @@ async function change(db: DB, a: Suggestible) {
       await planned(db, a.postId);
       await db.update(posts).set({ caption: a.caption }).where(eq(posts.id, a.postId));
       return;
+    case "setSong":
+      await planned(db, a.postId);
+      await db.update(posts).set({ song: a.song }).where(eq(posts.id, a.postId));
+      return;
     case "movePost": {
       await planned(db, a.postId);
       const rows = await db.select({ id: posts.id }).from(posts).where(eq(posts.source, "planned"))
@@ -131,7 +144,7 @@ const photosIn = (a: Suggestible): string[] =>
 async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<Result> {
   const me = actorId(actor);
   switch (a.type) {
-    case "createPost": case "addPhotos": case "setCover": case "orderSlides": case "setCaption": case "movePost":
+    case "createPost": case "addPhotos": case "setCover": case "orderSlides": case "setCaption": case "setSong": case "movePost":
       await change(db, a);
       break;
 
@@ -162,6 +175,7 @@ async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<R
     case "updatePost": {
       const p = await anyPost(db, a.postId);
       if (p.source === "instagram" && (a.status || a.ratio)) throw new Refused("That post is already on Instagram.");
+      if (p.kind === "story" && (a.ratio || a.pinned || a.hidden)) throw new Refused("Stories can't do that.");
       const { status, ratio, notes, pinned, hidden } = a;
       if (pinned) {
         const [{ n }] = await db.select({ n: count() }).from(posts).where(and(eq(posts.pinned, true), ne(posts.id, p.id)));
@@ -173,7 +187,7 @@ async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<R
     }
     case "framePhoto":
       await planned(db, a.postId);
-      await db.update(postPhotos).set({ focusX: a.focusX, focusY: a.focusY, zoom: a.zoom })
+      await db.update(postPhotos).set({ focusX: a.focusX, focusY: a.focusY, zoom: a.zoom, ...(a.fit === undefined ? {} : { fit: a.fit }) })
         .where(and(eq(postPhotos.postId, a.postId), eq(postPhotos.photoId, a.photoId)));
       break;
     case "removeFromPost": {
@@ -205,6 +219,7 @@ async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<R
     case "linkPost": {
       // The planned post becomes the live one, so its photos, notes, comments and credits all stay.
       const mine = await planned(db, a.postId);
+      if (mine.kind === "story") throw new Refused("That's a story, not a post.");
       const live = await anyPost(db, a.instagramPostId);
       if (live.source !== "instagram") throw new Refused("That isn't an Instagram post.");
       const copies = await slidesOf(db, live.id);

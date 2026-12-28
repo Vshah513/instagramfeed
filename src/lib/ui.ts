@@ -5,12 +5,15 @@ import type { Frame } from "./optimistic";
 
 export type Flight = { postId: string; frame: Frame; ratio: Ratio; from: { left: number; top: number; width: number; height: number } };
 type Ui = {
-  editing: string | null; viewing: string | null; flight: Flight | null;
+  editing: string | null; viewing: string | null;
+  /** The story being played, or "all" for everything behind the ring. */
+  story: string | null;
+  flight: Flight | null;
   clean: boolean;
   /** null follows the phone's own light or dark setting. */
   igDark: boolean | null;
 };
-let ui: Ui = { editing: null, viewing: null, flight: null, clean: false, igDark: null };
+let ui: Ui = { editing: null, viewing: null, story: null, flight: null, clean: false, igDark: null };
 const first = ui;
 const listeners = new Set<() => void>();
 export const setUi = (p: Partial<Ui>) => { ui = { ...ui, ...p }; listeners.forEach((l) => l()); };

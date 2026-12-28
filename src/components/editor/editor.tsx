@@ -1,13 +1,14 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { RATIOS } from "@/lib/actions";
+import { RATIOS, type Ratio } from "@/lib/actions";
 import type { Post } from "@/lib/optimistic";
 import { act, toast, useProof } from "@/lib/store";
 import { setUi, useWide } from "@/lib/ui";
 import { Discussion } from "../discussion";
-import { Back, Close, Plus, Swap, Trash } from "../icons";
+import { Back, Close, Eye, Play, Plus, Swap, Trash } from "../icons";
 import { PhotoPicker } from "../photo-picker";
+import { SongSection } from "../song";
 import { Button, Framed, IconButton, Segmented, Sheet, inputClass } from "../ui";
 import { PostIt } from "./post-it";
 import { SecondEye } from "./second-eye";
@@ -24,7 +25,7 @@ export function EditorSheet({ post }: { post: Post | undefined }) {
   // eslint-disable-next-line react-hooks/refs
   const shown = post ?? last.current;
   return (
-    <Sheet open={!!post} onClose={() => setUi({ editing: null })} title="Post" tall action={shown && <TryOn post={shown} />}>
+    <Sheet open={!!post} onClose={() => setUi({ editing: null })} title={shown?.kind === "story" ? "Story" : "Post"} tall action={shown && <TryOn post={shown} />}>
       {shown && <EditorBody key={shown.id} post={shown} />}
     </Sheet>
   );
@@ -48,6 +49,12 @@ function TryOn({ post }: { post: Post }) {
   const router = useRouter();
   // On a laptop the profile is already beside you, so only the first try-on is worth a button.
   if (post.status === "idea" ? !isOwner : wide) return null;
+  if (post.kind === "story") {
+    return <Button tone="solid" className="px-4 whitespace-nowrap" onClick={() => {
+      if (post.status === "idea") { void act({ type: "updatePost", postId: post.id, status: "draft" }); toast("Tap the profile photo to play it"); }
+      if (!wide) { setUi({ editing: null }); router.push("/feed"); }
+    }}>{post.status === "idea" ? "Try it on" : "See it on"}</Button>;
+  }
   const go = () => {
     const r = document.querySelector("[data-stage]")!.getBoundingClientRect();
     setUi({
@@ -70,17 +77,21 @@ function EditorBody({ post }: { post: Post }) {
   if (!current) return null;
   const isAlt = post.alternates.includes(current);
   const isCover = post.slides[0] === current;
+  const story = post.kind === "story";
 
   return (
     <div className="space-y-7">
-      <Stage key={current.photoId} postId={post.id} frame={current} photo={photo.get(current.photoId)} ratio={post.ratio} editable={isOwner} />
+      <Stage key={current.photoId} postId={post.id} frame={current} photo={photo.get(current.photoId)} ratio={post.ratio} editable={isOwner && !current.fit} />
 
       <SlideStrip post={post} selected={current.photoId} onSelect={setSel} onAdd={() => setAdding("slide")} />
 
       <div className="flex flex-wrap items-center gap-2">
-        {isOwner && <Segmented className="w-52" label="Shape" value={post.ratio} options={RATIOS.map((r) => ({ value: r, label: r }))}
-          onChange={(ratio) => void act({ type: "updatePost", postId: post.id, ratio })} />}
-        {!isCover && <Button onClick={() => void act({ type: "setCover", postId: post.id, photoId: current.photoId })}><Swap size={18} />{isOwner ? "Make cover" : "Suggest as cover"}</Button>}
+        {isOwner && !story && <Segmented className="max-w-52 min-w-36 flex-1" label="Shape" value={post.ratio} options={RATIOS.map((r) => ({ value: r as Ratio, label: r }))}
+          onChange={(ratio) => { if (ratio !== "9:16") void act({ type: "updatePost", postId: post.id, ratio }); }} />}
+        {isOwner && story && <Segmented className="max-w-52 min-w-36 flex-1" label="Photo size" value={current.fit ? "whole" : "fill"} options={[{ value: "fill", label: "Fill" }, { value: "whole", label: "Whole" }]}
+          onChange={(v) => void act({ type: "framePhoto", postId: post.id, photoId: current.photoId, focusX: current.focusX, focusY: current.focusY, zoom: current.zoom, fit: v === "whole" })} />}
+        <Button onClick={() => setUi(story ? { story: post.id } : { viewing: post.id })}>{story ? <Play size={18} /> : <Eye size={19} />}{story ? "Play" : "Preview"}</Button>
+        {!isCover && !story && <Button onClick={() => void act({ type: "setCover", postId: post.id, photoId: current.photoId })}><Swap size={18} />{isOwner ? "Make cover" : "Suggest as cover"}</Button>}
         {isOwner && (isAlt || post.slides.length > 1) && (
           <IconButton label="Take this photo out of the post" className="bg-sunk" onClick={() => {
             void act({ type: "removeFromPost", postId: post.id, photoId: current.photoId });
@@ -89,7 +100,9 @@ function EditorBody({ post }: { post: Post }) {
         )}
       </div>
 
-      <SecondEye post={post} onLook={setSel} />
+      <SongSection post={post} />
+
+      {!story && <><SecondEye post={post} onLook={setSel} />
 
       <section aria-labelledby="covers">
         <h3 id="covers" className="heading">Other covers</h3>
@@ -107,7 +120,7 @@ function EditorBody({ post }: { post: Post }) {
         </ul>
       </section>
 
-      <Caption post={post} />
+      <Caption post={post} /></>}
       {isOwner && <Notes post={post} />}
       <Discussion post={post} />
 
@@ -116,10 +129,10 @@ function EditorBody({ post }: { post: Post }) {
         <PostIt post={post} />
         <div className="flex items-center justify-between gap-3">
           {post.status === "posted" ? <p className="flex-1">Marked as posted. <button type="button" className="min-h-11 font-medium text-accent" onClick={() => void act({ type: "updatePost", postId: post.id, status: "ready" })}>Undo</button></p> : <Segmented className="flex-1" label="Status" value={post.status}
-            options={[{ value: "idea", label: "Idea" }, { value: "draft", label: "On feed" }, { value: "ready", label: "Ready" }]}
+            options={[{ value: "idea", label: "Idea" }, { value: "draft", label: story ? "On profile" : "On feed" }, { value: "ready", label: "Ready" }]}
             onChange={(status) => void act({ type: "updatePost", postId: post.id, status })} />}
-          <IconButton label="Delete post" className="text-[#b3261e] dark:text-[#ff9b92]" onClick={() => {
-            if (!confirm("Delete this post? Its photos go back to your loose photos.")) return;
+          <IconButton label={story ? "Delete story" : "Delete post"} className="text-[#b3261e] dark:text-[#ff9b92]" onClick={() => {
+            if (!confirm(`Delete this ${post.kind}? Its photos go back to your loose photos.`)) return;
             setUi({ editing: null });
             void act({ type: "deletePost", postId: post.id });
           }}><Trash /></IconButton>

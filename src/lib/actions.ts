@@ -10,12 +10,15 @@ const unit = z.number().min(0).max(1);
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 
 export const RATIOS = ["3:4", "4:5", "1:1"] as const;
+export const KINDS = ["post", "story"] as const;
 export const STATUSES = ["idea", "draft", "ready", "posted"] as const;
 export const REACTIONS = ["love", "fire", "unsure"] as const;
 export const SYMBOLS = [
   "sun", "moon", "plane", "heart", "camera", "music", "coffee", "leaf", "wave", "star", "home", "spark",
 ] as const;
-export type Ratio = (typeof RATIOS)[number];
+/** Posts choose from RATIOS. A story is always the shape of the screen. */
+export type Ratio = (typeof RATIOS)[number] | "9:16";
+export type Kind = (typeof KINDS)[number];
 export type Status = (typeof STATUSES)[number];
 export type ReactionKind = (typeof REACTIONS)[number];
 export type SymbolName = (typeof SYMBOLS)[number];
@@ -35,14 +38,26 @@ export const photoStats = z.object({
 });
 export type PhotoStats = z.infer<typeof photoStats>;
 
+const apple = (host: string) => z.string().max(600).regex(new RegExp(`^https://([\\w-]+\\.)*${host}/`));
+/** A song as Apple's search describes it. Only links are kept, never the audio. */
+export const song = z.object({
+  id: z.number().int().positive(),
+  title: z.string().min(1).max(200), artist: z.string().max(200),
+  art: apple("mzstatic\\.com"), preview: apple("itunes\\.apple\\.com"), link: apple("(music|itunes)\\.apple\\.com"),
+  /** Which part to pick on Instagram, in your own words. */
+  part: z.string().max(60),
+});
+export type Song = z.infer<typeof song>;
+
 const photoIds = z.array(id).min(1).max(20);
 
 const suggestibleShapes = [
-  z.object({ type: z.literal("createPost"), id, photoIds, caption: z.string().max(2200).default("") }),
+  z.object({ type: z.literal("createPost"), id, photoIds, caption: z.string().max(2200).default(""), kind: z.enum(KINDS).optional() }),
   z.object({ type: z.literal("addPhotos"), postId: id, photoIds, role: z.enum(["slide", "alternate"]) }),
   z.object({ type: z.literal("setCover"), postId: id, photoId: id }),
   z.object({ type: z.literal("orderSlides"), postId: id, photoIds }),
   z.object({ type: z.literal("setCaption"), postId: id, caption: z.string().max(2200) }),
+  z.object({ type: z.literal("setSong"), postId: id, song: song.nullable() }),
   z.object({ type: z.literal("movePost"), postId: id, index: z.number().int().min(0).max(500) }),
 ] as const;
 
@@ -70,6 +85,8 @@ export const action = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("framePhoto"), postId: id, photoId: id,
     focusX: unit, focusY: unit, zoom: z.number().min(1).max(4),
+    /** Stories only: show the whole photo instead of filling the screen. */
+    fit: z.boolean().optional(),
   }),
   z.object({ type: z.literal("removeFromPost"), postId: id, photoId: id }),
   z.object({ type: z.literal("deletePost"), postId: id }),

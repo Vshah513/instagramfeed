@@ -1,5 +1,6 @@
 import type { Action } from "./actions";
 import type { State } from "./state";
+import { fitsWhole } from "./story";
 
 export type Post = State["posts"][number];
 export type Frame = Post["slides"][number];
@@ -8,6 +9,10 @@ export type Highlight = State["highlights"][number];
 export type Suggestion = State["suggestions"][number];
 
 const frame = (photoId: string): Frame => ({ photoId, focusX: 0.5, focusY: 0.5, zoom: 1 });
+const storyFrame = (s: State) => (photoId: string): Frame => {
+  const p = s.photos.find((x) => x.id === photoId);
+  return p && fitsWhole(p.width, p.height) ? { ...frame(photoId), fit: true } : frame(photoId);
+};
 const patch = (s: State, id: string, f: (p: Post) => Post): State =>
   ({ ...s, posts: s.posts.map((p) => (p.id === id ? f(p) : p)) });
 
@@ -22,15 +27,15 @@ export function predict(s: State, a: Action): State {
       return {
         ...s,
         posts: [{
-          id: a.id, source: "planned", status: "idea", caption: a.caption, notes: "", ratio: "4:5", takenAt: null,
-          permalink: null, igSlides: null, pinned: false, hidden: false, credits: [], slides: a.photoIds.map(frame), alternates: [],
+          id: a.id, kind: a.kind ?? "post", song: null, source: "planned", status: "idea", caption: a.caption, notes: "", ratio: a.kind === "story" ? "9:16" : "4:5", takenAt: null,
+          permalink: null, igSlides: null, pinned: false, hidden: false, credits: [], slides: a.photoIds.map(a.kind === "story" ? storyFrame(s) : frame), alternates: [],
           comments: [], reactions: [],
         }, ...s.posts],
       };
     case "addPhotos":
       return patch(s, a.postId, (p) => {
         const have = new Set([...p.slides, ...p.alternates].map((x) => x.photoId));
-        const add = a.photoIds.filter((x) => !have.has(x)).map(frame);
+        const add = a.photoIds.filter((x) => !have.has(x)).map(p.kind === "story" ? storyFrame(s) : frame);
         return a.role === "slide" ? { ...p, slides: [...p.slides, ...add] } : { ...p, alternates: [...p.alternates, ...add] };
       });
     case "setCover":
@@ -50,6 +55,7 @@ export function predict(s: State, a: Action): State {
         return next.length === p.slides.length ? { ...p, slides: next } : p;
       });
     case "setCaption": return patch(s, a.postId, (p) => ({ ...p, caption: a.caption }));
+    case "setSong": return patch(s, a.postId, (p) => ({ ...p, song: a.song }));
     case "movePost": {
       const planned = s.posts.filter((p) => p.source === "planned");
       const moving = planned.find((p) => p.id === a.postId);
@@ -64,7 +70,7 @@ export function predict(s: State, a: Action): State {
       return patch(s, a.postId, (p) => ({ ...p, ...set }));
     }
     case "framePhoto": {
-      const f = (x: Frame) => (x.photoId === a.photoId ? { ...x, focusX: a.focusX, focusY: a.focusY, zoom: a.zoom } : x);
+      const f = (x: Frame) => (x.photoId === a.photoId ? { ...x, focusX: a.focusX, focusY: a.focusY, zoom: a.zoom, ...(a.fit === undefined ? {} : { fit: a.fit }) } : x);
       return patch(s, a.postId, (p) => ({ ...p, slides: p.slides.map(f), alternates: p.alternates.map(f) }));
     }
     case "removeFromPost":
@@ -123,13 +129,17 @@ export function predict(s: State, a: Action): State {
 
 /** The grid exactly as a visitor would see it: pinned, then planned, then live posts by date. */
 export function feedOf(s: State): Post[] {
-  const live = s.posts.filter((p) => !p.hidden && !(p.source === "planned" && p.status === "idea"));
+  const live = s.posts.filter((p) => p.kind === "post" && !p.hidden && !(p.source === "planned" && p.status === "idea"));
   const planned = live.filter((p) => p.source === "planned");
   const real = live.filter((p) => p.source === "instagram")
     .sort((a, b) => (b.takenAt ?? "").localeCompare(a.takenAt ?? ""));
   const all = [...planned, ...real];
   return [...all.filter((p) => p.pinned), ...all.filter((p) => !p.pinned)];
 }
+
+/** Stories waiting behind the ring around the profile photo, in the order they'd play. */
+export const storiesOf = (s: State): Post[] =>
+  s.posts.filter((p) => p.kind === "story" && (p.status === "draft" || p.status === "ready")).reverse();
 
 /** Turns "where it landed among the visible tiles" into an index among all planned posts. */
 export function dropIndex(plannedIds: string[], visibleAfter: string[], moved: string): number {

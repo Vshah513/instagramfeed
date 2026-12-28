@@ -1,7 +1,7 @@
 import {
   bigint, boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp,
 } from "drizzle-orm/pg-core";
-import type { PhotoStats, Suggestible } from "@/lib/actions";
+import type { PhotoStats, Song, Suggestible } from "@/lib/actions";
 
 const now = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
@@ -35,6 +35,7 @@ export const photos = pgTable("photos", {
 export const posts = pgTable("posts", {
   id: text().primaryKey(),
   source: text({ enum: ["planned", "instagram"] }).notNull().default("planned"),
+  kind: text({ enum: ["post", "story"] }).notNull().default("post"),
   igId: text("ig_id").unique(),
   permalink: text(),
   /** How many photos the live post has. Only its cover is copied here. */
@@ -43,7 +44,8 @@ export const posts = pgTable("posts", {
   status: text({ enum: ["idea", "draft", "ready", "posted"] }).notNull().default("idea"),
   caption: text().notNull().default(""),
   notes: text().notNull().default(""),
-  ratio: text({ enum: ["3:4", "4:5", "1:1"] }).notNull().default("4:5"),
+  song: jsonb().$type<Song>(),
+  ratio: text({ enum: ["3:4", "4:5", "1:1", "9:16"] }).notNull().default("4:5"),
   /** Order among planned posts; lowest sits first in the grid. */
   rank: doublePrecision().notNull().default(0),
   takenAt: timestamp("taken_at", { withTimezone: true }),
@@ -62,6 +64,7 @@ export const postPhotos = pgTable("post_photos", {
   focusX: doublePrecision("focus_x").notNull().default(0.5),
   focusY: doublePrecision("focus_y").notNull().default(0.5),
   zoom: doublePrecision().notNull().default(1),
+  fit: boolean().notNull().default(false),
 }, (t) => [primaryKey({ columns: [t.postId, t.photoId] })]);
 
 export const highlights = pgTable("highlights", {

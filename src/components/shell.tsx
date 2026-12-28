@@ -14,6 +14,7 @@ import { LiveMatch } from "./live-match";
 import { People } from "./people";
 import { PostViewer } from "./profile/post-view";
 import { Replica } from "./profile/replica";
+import { StoryPlayer } from "./profile/story-player";
 import { Toasts, cx, stiff } from "./ui";
 import { Wash } from "./wash";
 import { Workshop } from "./workshop";
@@ -123,6 +124,7 @@ function App() {
         </>
       )}
       <PostViewer post={viewed} />
+      <StoryPlayer />
       <FlightLayer />
       {isOwner && <LiveMatch />}
       {over && <div className="pointer-events-none fixed inset-4 z-40 grid place-items-center rounded-(--radius-sheet) border-2 border-dashed border-accent bg-paper/80 text-[1.6rem] font-medium tracking-[-0.03em]">Drop to add</div>}

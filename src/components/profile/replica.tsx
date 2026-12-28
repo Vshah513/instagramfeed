@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
-import { feedOf, type Highlight } from "@/lib/optimistic";
+import { feedOf, storiesOf, type Highlight } from "@/lib/optimistic";
 import { act, makeId, useProof } from "@/lib/store";
 import { setUi, useIgDark, useUi } from "@/lib/ui";
-import { Eye, Glyph, Grid as GridIcon, Moon, Plus, Reel, Sun, Tagged } from "../icons";
+import { Eye, Glyph, Grid as GridIcon, Moon, Play, Plus, Reel, Sun, Tagged } from "../icons";
 import { ImportButton } from "../photo-picker";
 import { Framed, GridCrop, IconButton, cx } from "../ui";
 import { GridImport } from "./grid-import";
@@ -22,6 +22,7 @@ export function Replica() {
   const [highlight, setHighlight] = useState<Highlight | "new" | null>(null);
   const posts = useMemo(() => feedOf(state), [state]);
   const hidden = state.posts.filter((x) => x.hidden);
+  const stories = storiesOf(state).length;
   const p = state.profile;
   const planned = posts.filter((x) => x.source === "planned" && x.status !== "posted").length;
   const count = p.postCount !== null ? p.postCount + planned : posts.length;
@@ -36,10 +37,14 @@ export function Replica() {
       </header>
 
       <div className="flex items-center gap-7 px-4 pt-2">
-        <button type="button" disabled={!isOwner} onClick={() => setEditing(true)} aria-label="Edit profile photo"
-          className="relative size-[86px] shrink-0 overflow-hidden rounded-full bg-(--ig-empty)">
-          {p.avatarPhotoId ? <Framed frame={{ photoId: p.avatarPhotoId, focusX: 0.5, focusY: 0.5, zoom: 1 }} eager alt="Profile photo" />
-            : <span className="grid size-full place-items-center text-(--ig-dim)"><Plus /></span>}
+        <button type="button" disabled={!isOwner && !stories} onClick={() => (stories ? setUi({ story: "all" }) : setEditing(true))}
+          aria-label={stories ? (stories === 1 ? "Play your planned story" : `Play ${stories} planned stories`) : "Edit profile photo"}
+          className={cx("relative grid shrink-0 place-items-center rounded-full", stories ? "-m-1.5 size-[98px] bg-[conic-gradient(from_200deg,#f9a13b,#ee3f5e,#c22ba6,#8a35d8,#ee3f5e,#f9a13b)]" : "size-[86px]")}>
+          {stories > 0 && <span className="absolute inset-[2.5px] rounded-full bg-(--ig-bg)" />}
+          <span className="relative block size-[86px] overflow-hidden rounded-full bg-(--ig-empty)">
+            {p.avatarPhotoId ? <Framed frame={{ photoId: p.avatarPhotoId, focusX: 0.5, focusY: 0.5, zoom: 1 }} eager alt="Profile photo" />
+              : <span className="grid size-full place-items-center text-(--ig-dim)">{stories ? <Play /> : <Plus />}</span>}
+          </span>
         </button>
         <div className="min-w-0 flex-1">
           {p.name && <p className="mb-1.5 truncate font-semibold">{p.name}</p>}

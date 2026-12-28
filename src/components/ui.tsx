@@ -4,10 +4,11 @@ import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } f
 import type { Ratio } from "@/lib/actions";
 import type { Frame } from "@/lib/optimistic";
 import { photoUrl, useSnapshot } from "@/lib/store";
+import { backdrop } from "@/lib/story";
 import { Close } from "./icons";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
-export const RATIO: Record<Ratio, number> = { "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1 };
+export const RATIO: Record<Ratio, number> = { "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1, "9:16": 9 / 16 };
 /** One stiff spring for anything touched, a slower one for anything arriving. */
 export const stiff = { type: "spring", stiffness: 420, damping: 42 } as const;
 export const arrive = { type: "spring", stiffness: 260, damping: 32 } as const;
@@ -51,10 +52,24 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
   );
 }
 
+type FramedProps = { frame: Frame; size?: "thumb" | "full"; alt?: string; className?: string; eager?: boolean };
 /** A photo placed in its box exactly as it will be cropped. */
-export function Framed({ frame, size = "thumb", alt = "", className, eager }: {
-  frame: Frame; size?: "thumb" | "full"; alt?: string; className?: string; eager?: boolean;
-}) {
+export function Framed(props: FramedProps) {
+  const One = props.frame.fit ? Whole : Cropped;
+  if (props.size !== "full") return <One {...props} />;
+  // The small copy is usually already on the device, so it stands in until the sharp one arrives.
+  return <><One {...props} size="thumb" alt="" /><One {...props} /></>;
+}
+/** The whole photo on its own colours, the way a story shows one that doesn't fill the screen. */
+function Whole({ frame, size = "thumb", alt = "", className, eager }: FramedProps) {
+  const [a, b] = backdrop(useSnapshot().state?.photos.find((p) => p.id === frame.photoId)?.stats);
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={photoUrl(frame.photoId, size)} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding="async"
+      className={cx("photo absolute inset-0 size-full object-contain", className)} style={size === "thumb" ? { background: `linear-gradient(${a}, ${b})` } : undefined} />
+  );
+}
+function Cropped({ frame, size = "thumb", alt = "", className, eager }: FramedProps) {
   const at = `${frame.focusX * 100}% ${frame.focusY * 100}%`;
   return (
     // Private photos behind a session check, already sized on import, so next/image has nothing to add.
