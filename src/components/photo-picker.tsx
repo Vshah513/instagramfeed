@@ -1,7 +1,7 @@
 "use client";
-import { useRef, useState } from "react";
-import { act, useProof } from "@/lib/store";
-import { importPhotos, useUploads } from "@/lib/uploads";
+import { useEffect, useRef, useState } from "react";
+import { act, toast, useProof } from "@/lib/store";
+import { importPhotos, useUploads, type Upload } from "@/lib/uploads";
 import { Check, Plus } from "./icons";
 import { Button, Framed, Sheet, cx } from "./ui";
 
@@ -10,10 +10,22 @@ export function ImportButton({ onDone, className, children, tone = "soft" }: {
 }) {
   const input = useRef<HTMLInputElement>(null);
   const { state } = useProof();
+  const opened = useRef(0);
+  useEffect(() => { // React has no onCancel for inputs
+    const el = input.current!;
+    const cancelled = (e: Event) => {
+      e.stopPropagation(); // or the sheet around it would close too
+      // iPhones hand over nothing until every photo is ready, never say why, and drop them all if one fails.
+      if (Date.now() - opened.current > 30_000) toast("Photos stuck? Ones kept in iCloud have to download first. Try fewer at a time.", "good", 9000);
+    };
+    el.addEventListener("cancel", cancelled);
+    return () => el.removeEventListener("cancel", cancelled);
+  }, []);
   return (
     <>
-      <Button tone={tone} className={className} onClick={() => input.current?.click()}>{children}</Button>
-      <input ref={input} type="file" accept="image/*,.heic,.heif" multiple hidden data-testid="import"
+      <Button tone={tone} className={className} onClick={() => { opened.current = Date.now(); input.current?.click(); }}>{children}</Button>
+      {/* Naming .heic here as well makes Safari on a Mac convert every other photo to it first. */}
+      <input ref={input} type="file" accept="image/*" multiple hidden data-testid="import"
         onChange={async (e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
@@ -23,6 +35,13 @@ export function ImportButton({ onDone, className, children, tone = "soft" }: {
         }} />
     </>
   );
+}
+
+/** Holds a photo's place while it's read and sent. */
+export function Arriving({ upload }: { upload: Upload }) {
+  if (!upload.url) return <span className="block size-full animate-pulse bg-line" />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={upload.url} alt="" className="size-full animate-pulse object-cover" />;
 }
 
 /** Photos not yet in any post, or in use as a profile or highlight picture. For friends, that also means only their own unsent uploads plus the shared tray. */
@@ -56,8 +75,7 @@ export function PhotoPicker({ open, onClose, title, confirm, max = 20, exclude, 
       {choices.length + uploads.length === 0 && <p className="quiet py-16 text-center">Nothing here yet. Tap New to bring in a photo.</p>}
       <ul className="grid grid-cols-3 gap-2 pb-20">
         {uploads.map((u) => <li key={u.id} className="relative aspect-[3/4] overflow-hidden rounded-(--radius-tile) bg-sunk">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={u.url} alt="" className="size-full animate-pulse object-cover" /></li>)}
+          <Arriving upload={u} /></li>)}
         {choices.map((p) => {
           const n = picked.indexOf(p.id);
           return (

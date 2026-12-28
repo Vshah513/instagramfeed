@@ -10,7 +10,7 @@ import { act, makeId, useProof } from "@/lib/store";
 import { buzz, setUi, useUi } from "@/lib/ui";
 import { useUploads } from "@/lib/uploads";
 import { Bubble, Check, Close, Note, Plus, Stack, Trash } from "./icons";
-import { ImportButton, discard, useLoose } from "./photo-picker";
+import { Arriving, ImportButton, discard, useLoose } from "./photo-picker";
 import { Button, Framed, IconButton, RATIO, cx, stiff } from "./ui";
 
 export const STATUS_LABEL = { idea: "Idea", draft: "On the feed", ready: "Ready", posted: "Posted" } as const;
@@ -81,13 +81,12 @@ export function Workshop() {
         <section aria-labelledby="loose" className="pt-6">
           <div className="mb-3 flex items-baseline justify-between">
             <h2 id="loose" className="heading">Loose photos</h2>
-            <p className="quiet text-[14px]">{live.length ? `${live.length} picked` : "Tap to pick"}</p>
+            <p role="status" className="quiet num text-[14px]">{uploads.length ? `Adding ${uploads.length}…` : live.length ? `${live.length} picked` : "Tap to pick"}</p>
           </div>
           <ul className="grid grid-cols-4 gap-1.5 xl:grid-cols-6">
             {uploads.map((u) => (
               <li key={u.id} className="relative aspect-square overflow-hidden rounded-[10px] bg-sunk">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={u.url} alt="Adding" className="size-full animate-pulse object-cover" />
+                <Arriving upload={u} />
               </li>
             ))}
             {loose.map((p) => (

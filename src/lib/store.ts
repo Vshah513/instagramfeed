@@ -37,10 +37,10 @@ export async function signOut() {
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function toast(text: string, tone: "good" | "bad" = "good") {
+export function toast(text: string, tone: "good" | "bad" = "good", ms = tone === "bad" ? 5000 : 2600) {
   clearTimeout(toastTimer);
   emit({ toast: { id: ++seq, text, tone } });
-  toastTimer = setTimeout(() => emit({ toast: null }), tone === "bad" ? 5000 : 2600);
+  toastTimer = setTimeout(() => emit({ toast: null }), ms);
 }
 
 export async function refresh(open = false) {
@@ -63,7 +63,7 @@ export async function refresh(open = false) {
 export type Outcome = { ok: boolean; inviteToken?: string };
 
 /** Shows a change at once, then sends it. Changes go one at a time, in the order they were made. */
-export function act(wanted: Action, opts: { note?: string; quiet?: boolean } = {}): Promise<Outcome> {
+export function act(wanted: Action, opts: { note?: string; quiet?: boolean; silent?: boolean } = {}): Promise<Outcome> {
   const guest = snap.state?.me.role === "guest";
   const asIdea = guest && isSuggestible(wanted);
   const action: Action = asIdea ? { type: "suggest", action: wanted, note: opts.note ?? "" } : wanted;
@@ -80,7 +80,7 @@ export function act(wanted: Action, opts: { note?: string; quiet?: boolean } = {
       if (res.status === 401) { leave(); return { ok: false }; }
       if (!res.ok) {
         emit();
-        toast(body.error ?? "That didn't save. Try again.", "bad");
+        if (!opts.silent) toast(body.error ?? "That didn't save. Try again.", "bad");
         return { ok: false };
       }
       accept(body.state);

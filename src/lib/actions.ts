@@ -49,6 +49,14 @@ export const song = z.object({
 });
 export type Song = z.infer<typeof song>;
 
+const newPhoto = z.object({
+  id,
+  width: z.number().int().positive().max(10000),
+  height: z.number().int().positive().max(10000),
+  stats: photoStats.nullable(),
+});
+export type NewPhoto = z.infer<typeof newPhoto>;
+
 const photoIds = z.array(id).min(1).max(20);
 
 const suggestibleShapes = [
@@ -66,12 +74,10 @@ export type Suggestible = z.infer<typeof suggestible>;
 
 export const action = z.discriminatedUnion("type", [
   ...suggestibleShapes,
-  z.object({
-    type: z.literal("registerPhoto"), id,
-    width: z.number().int().positive().max(10000),
-    height: z.number().int().positive().max(10000),
-    stats: photoStats.nullable(),
-  }),
+  /** Photos whose files have finished uploading, in the order they were chosen. */
+  z.object({ type: z.literal("registerPhotos"), photos: z.array(newPhoto).min(1).max(40) }),
+  /** One at a time, as sent by copies of the app opened before registerPhotos existed. */
+  newPhoto.extend({ type: z.literal("registerPhoto") }),
   z.object({ type: z.literal("setPhotoStats"), photoId: id, stats: photoStats }),
   z.object({ type: z.literal("deletePhotos"), photoIds: z.array(id).min(1).max(200) }),
   z.object({
@@ -134,7 +140,7 @@ export type ActionType = Action["type"];
 
 /** The only actions a friend may call directly. Everything else is owner-only. */
 export const GUEST_ACTIONS: ReadonlySet<ActionType> = new Set([
-  "registerPhoto", "suggest", "withdraw", "comment", "deleteComment", "react",
+  "registerPhoto", "registerPhotos", "suggest", "withdraw", "comment", "deleteComment", "react",
 ]);
 
 export const SUGGESTIBLE: ReadonlySet<string> = new Set(

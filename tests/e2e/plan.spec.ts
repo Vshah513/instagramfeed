@@ -28,6 +28,48 @@ test("sign in", async () => {
   await expect(me.getByRole("button", { name: "Choose photos" })).toBeVisible();
 });
 
+test("a photo that can't be read doesn't hold up the others", async () => {
+  const broken = { name: "broken.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo") };
+  await me.getByTestId("import").first().setInputFiles([broken, await file(9)]);
+  await expect(me.getByText("One photo couldn't be added.")).toBeVisible({ timeout: 15_000 });
+  await expect(me.getByRole("button", { name: "Loose photo" })).toHaveCount(1);
+  await send(me, { type: "deletePhotos", photoIds: (await state(me)).photos.map((p: { id: string }) => p.id) });
+  await me.reload();
+  await expect(me.getByRole("button", { name: "Choose photos" })).toBeVisible();
+});
+
+test("many photos show at once, and a failed group save is retried", async () => {
+  // Inside the page, because the service worker carries WebKit's requests past Playwright's routes.
+  await me.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (url, init) => {
+      if (url !== "/api/act") return real(url, init);
+      const a = JSON.parse(String(init?.body));
+      if (a.type === "registerPhotos" && a.photos.length > 1) {
+        document.body.dataset.refused = "yes";
+        return Response.json({ error: "No." }, { status: 400 });
+      }
+      await new Promise((go) => setTimeout(go, 1500)); // long enough for the rest to pile up into a group
+      return real(url, init);
+    };
+  });
+  await me.getByTestId("import").first().setInputFiles(await Promise.all([1, 2, 3, 4].map((n) => file(n))));
+  await expect(me.getByText("Adding 4…")).toBeVisible();
+  await expect(me.getByRole("button", { name: "Loose photo" })).toHaveCount(4, { timeout: 20_000 });
+  await expect(me.getByText("No.", { exact: true })).toHaveCount(0);
+  await expect(me.locator("body")).toHaveAttribute("data-refused", "yes");
+  await send(me, { type: "deletePhotos", photoIds: (await state(me)).photos.map((p: { id: string }) => p.id) });
+  await me.reload();
+  await expect(me.getByRole("button", { name: "Choose photos" })).toBeVisible();
+});
+
+test("giving up on a stuck picker explains why", async () => {
+  const input = me.getByTestId("import").first();
+  const cancel = () => input.evaluate((e) => e.dispatchEvent(new Event("cancel", { bubbles: true })));
+  await cancel(); // not opened from the button, so it counts as open since forever
+  await expect(me.getByText(/Photos stuck\?/)).toBeVisible();
+});
+
 test("import, build a carousel, try it on the feed", async () => {
   await me.getByTestId("import").first().setInputFiles(await Promise.all([0, 1, 2, 3, 4].map(file)));
   const loose = me.getByRole("button", { name: "Loose photo" });

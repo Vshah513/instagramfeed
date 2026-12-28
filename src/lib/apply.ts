@@ -3,7 +3,7 @@ import type { DB } from "@/db";
 import {
   comments, highlights, people, photos, postPhotos, posts, profile, reactions, suggestions,
 } from "@/db/schema";
-import { GUEST_ACTIONS, type Action, type Suggestible } from "./actions";
+import { GUEST_ACTIONS, type Action, type NewPhoto, type Suggestible } from "./actions";
 import { actorId, type Actor } from "./auth";
 import { fitsWhole } from "./story";
 import { newId, newToken, sha256 } from "./secrets";
@@ -141,6 +141,21 @@ async function change(db: DB, a: Suggestible) {
 const photosIn = (a: Suggestible): string[] =>
   a.type === "createPost" || a.type === "addPhotos" ? a.photoIds : [];
 
+async function register(db: DB, actor: Actor, list: NewPhoto[]) {
+  const sized = await Promise.all(list.map(async (p) => {
+    const [full, thumb] = await Promise.all([fileSize(photoKey(p.id, "full")), fileSize(photoKey(p.id, "thumb"))]);
+    if (full === null || thumb === null) throw new Refused("The upload didn't finish. Try that photo again.");
+    if (full > MAX_FILE_BYTES || thumb > MAX_FILE_BYTES) throw new Refused("That photo is too large.");
+    return { ...p, bytes: full + thumb };
+  }));
+  await assertRoom(db, actor, sized.reduce((n, p) => n + p.bytes, 0));
+  // A moment apart, so photos saved together still have a settled order.
+  const now = Date.now();
+  await db.insert(photos).values(sized.map(({ id, width, height, stats, bytes }, i) => ({
+    id, width, height, stats, bytes, addedBy: actorId(actor), approved: actor.role === "owner", createdAt: new Date(now + i),
+  }))).onConflictDoNothing();
+}
+
 async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<Result> {
   const me = actorId(actor);
   switch (a.type) {
@@ -148,17 +163,12 @@ async function run(db: DB, actor: Actor, a: Action, doomed: string[]): Promise<R
       await change(db, a);
       break;
 
-    case "registerPhoto": {
-      const [full, thumb] = await Promise.all([fileSize(photoKey(a.id, "full")), fileSize(photoKey(a.id, "thumb"))]);
-      if (full === null || thumb === null) throw new Refused("The upload didn't finish. Try that photo again.");
-      const bytes = full + thumb;
-      if (full > MAX_FILE_BYTES || thumb > MAX_FILE_BYTES) throw new Refused("That photo is too large.");
-      await assertRoom(db, actor, bytes);
-      await db.insert(photos).values({
-        id: a.id, addedBy: me, approved: actor.role === "owner", width: a.width, height: a.height, bytes, stats: a.stats,
-      }).onConflictDoNothing();
+    case "registerPhoto":
+      await register(db, actor, [a]);
       break;
-    }
+    case "registerPhotos":
+      await register(db, actor, a.photos);
+      break;
     case "setPhotoStats":
       await db.update(photos).set({ stats: a.stats }).where(eq(photos.id, a.photoId));
       break;

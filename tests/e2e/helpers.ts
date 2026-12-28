@@ -15,6 +15,8 @@ export const order = (p: Page) => tiles(p).evaluateAll((els) => els.map((e) => (
 export const state = (p: Page) => p.evaluate(async () => (await fetch("/api/state")).json());
 export const send = (p: Page, a: object) => p.evaluate(async (body) => (await fetch("/api/act", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).status, a);
 export const noAxe = async (p: Page, where: string) => {
+  // Colors measured halfway through a fade aren't the real ones. Endless pulses never finish, so they don't count.
+  await p.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity));
   const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(r.violations.map((v) => `${where}: ${v.id} ${v.nodes.map((n) => n.target).join(" | ").slice(0, 300)}`)).toEqual([]);
 };

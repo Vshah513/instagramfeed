@@ -52,6 +52,28 @@ const tune = {
 };
 const find = async (id: string, as: Actor = owner) => (await view(as)).posts.find((p) => p.id === id)!;
 
+describe("saving photos together", () => {
+  const files = async (id: string) => { await writeFile(photoKey(id, "full"), new ArrayBuffer(100)); await writeFile(photoKey(id, "thumb"), new ArrayBuffer(10)); };
+  const many = (...ids: string[]): Action => ({ type: "registerPhotos", photos: ids.map((id) => ({ id, width: 1080, height: 1350, stats: null })) });
+
+  it("saves a batch in the order it was chosen", async () => {
+    for (const id of ["photo-x1", "photo-x2", "photo-x3"]) await files(id);
+    await perform(db, owner, many("photo-x1", "photo-x2", "photo-x3"));
+    expect((await view()).photos.map((p) => p.id)).toEqual(["photo-x3", "photo-x2", "photo-x1"]);
+  });
+  it("saves nothing if one file never arrived", async () => {
+    await files("photo-y1");
+    await expect(perform(db, owner, many("photo-y1", "photo-gone"))).rejects.toThrow(/didn't finish/);
+    expect((await view()).photos).toHaveLength(0);
+  });
+  it("keeps a friend's batch out of sight until it's accepted", async () => {
+    await files("photo-z1"); await files("photo-z2");
+    await perform(db, sam, many("photo-z1", "photo-z2"));
+    expect((await view()).photos.every((p) => !p.approved && p.addedBy === "person-sam")).toBe(true);
+    expect((await view(lee)).photos).toHaveLength(0);
+  });
+});
+
 describe("songs and stories", () => {
   it("allows twenty photos in a post and refuses the next one", async () => {
     const ids = Array.from({ length: 21 }, (_, i) => `photo-n${i}`);
