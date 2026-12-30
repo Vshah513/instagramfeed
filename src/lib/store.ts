@@ -175,5 +175,5 @@ export function useProof() {
     who: (id: string) => (id === "owner" ? state.profile.name || state.profile.username : state.names[id] ?? "Someone"),
   }), [state]);
 }
-export const photoUrl = (id: string, size: "thumb" | "full" = "thumb") => `/api/photos/${id}?size=${size}`;
+export const photoUrl = (id: string, size: "thumb" | "full" | "video" = "thumb") => `/api/photos/${id}?size=${size}`;
 export const makeId = () => crypto.randomUUID();

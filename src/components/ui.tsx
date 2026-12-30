@@ -1,11 +1,12 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode, type RefObject } from "react";
 import type { Ratio } from "@/lib/actions";
 import type { Frame } from "@/lib/optimistic";
+import { clock, isVideo } from "@/lib/media";
 import { photoUrl, useSnapshot } from "@/lib/store";
 import { backdrop } from "@/lib/story";
-import { Close } from "./icons";
+import { Close, Play } from "./icons";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const RATIO: Record<Ratio, number> = { "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1, "9:16": 9 / 16 };
@@ -52,17 +53,54 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
   );
 }
 
-type FramedProps = { frame: Frame; size?: "thumb" | "full"; alt?: string; className?: string; eager?: boolean };
+/** How a full-size video behaves. Left out, it loops without sound. */
+type Playback = { playing?: boolean; muted?: boolean; once?: boolean; video?: RefObject<HTMLVideoElement | null>; onRefused?: () => void };
+type FramedProps = { frame: Frame; size?: "thumb" | "full"; alt?: string; className?: string; eager?: boolean; playback?: Playback };
+const useShot = (id: string) => useSnapshot().state?.photos.find((p) => p.id === id);
 /** A photo placed in its box exactly as it will be cropped. */
 export function Framed(props: FramedProps) {
   const One = props.frame.fit ? Whole : Cropped;
+  const clip = isVideo(useShot(props.frame.photoId));
   if (props.size !== "full") return <One {...props} />;
   // The small copy is usually already on the device, so it stands in until the sharp one arrives.
-  return <><One {...props} size="thumb" alt="" /><One {...props} /></>;
+  return <><One {...props} size="thumb" alt="" /><One {...props} />{clip && <Clip {...props} />}</>;
+}
+const cropStyle = (frame: Frame) => {
+  const at = `${frame.focusX * 100}% ${frame.focusY * 100}%`;
+  return { objectPosition: at, transformOrigin: at, transform: frame.zoom === 1 ? undefined : `scale(${frame.zoom})` };
+};
+/** The moving picture, laid exactly over its still so there's never an empty box while it loads. */
+function Clip({ frame, className, playback: { playing = true, muted = true, once, video, onRefused } = {} }: FramedProps) {
+  const own = useRef<HTMLVideoElement>(null);
+  const el = video ?? own;
+  useEffect(() => {
+    const v = el.current;
+    if (!v) return;
+    v.muted = muted;
+    if (!playing) { v.pause(); return; }
+    let live = true;
+    v.play().catch((e: Error) => {
+      if (!live || muted || e.name !== "NotAllowedError") return;
+      // Phones may refuse sound that wasn't tapped for, but never a silent video.
+      v.muted = true;
+      v.play().catch(() => { /* the still stays up */ });
+      onRefused?.();
+    });
+    return () => { live = false; };
+  }, [el, playing, muted, onRefused]);
+  return <video ref={el} src={photoUrl(frame.photoId, "video")} muted playsInline loop={!once} preload={playing ? "auto" : "none"} aria-hidden="true" disablePictureInPicture
+    className={cx("photo pointer-events-none absolute inset-0 size-full", frame.fit ? "object-contain" : "object-cover", className)} style={frame.fit ? undefined : cropStyle(frame)} />;
+}
+/** Marks a still as a video, with how long it plays. */
+export function VideoMark({ id, className }: { id: string; className?: string }) {
+  const seconds = useShot(id)?.seconds;
+  if (seconds == null) return null;
+  return <span data-video className={cx("num pointer-events-none absolute flex items-center gap-0.5 rounded-full bg-black/65 py-0.5 pr-1.5 pl-1 text-[11px] leading-4 font-medium text-white", className ?? "bottom-1 left-1")}>
+    <Play size={11} fill="currentColor" />{clock(seconds)}</span>;
 }
 /** The whole photo on its own colours, the way a story shows one that doesn't fill the screen. */
 function Whole({ frame, size = "thumb", alt = "", className, eager }: FramedProps) {
-  const [a, b] = backdrop(useSnapshot().state?.photos.find((p) => p.id === frame.photoId)?.stats);
+  const [a, b] = backdrop(useShot(frame.photoId)?.stats);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={photoUrl(frame.photoId, size)} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding="async"
@@ -70,13 +108,12 @@ function Whole({ frame, size = "thumb", alt = "", className, eager }: FramedProp
   );
 }
 function Cropped({ frame, size = "thumb", alt = "", className, eager }: FramedProps) {
-  const at = `${frame.focusX * 100}% ${frame.focusY * 100}%`;
   return (
     // Private photos behind a session check, already sized on import, so next/image has nothing to add.
     // eslint-disable-next-line @next/next/no-img-element
     <img src={photoUrl(frame.photoId, size)} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding="async"
       className={cx("photo absolute inset-0 size-full object-cover", className)}
-      style={{ objectPosition: at, transformOrigin: at, transform: frame.zoom === 1 ? undefined : `scale(${frame.zoom})` }} />
+      style={cropStyle(frame)} />
   );
 }
 /** Instagram crops the middle 3:4 out of whatever shape you post. This nests the two crops the same way. */

@@ -9,5 +9,5 @@ export function backdrop(stats: PhotoStats | null | undefined): [string, string]
   return a ? [a.hex, (b ?? a).hex] : ["#4a4743", "#24221f"];
 }
 
-/** How long one story photo stays up, in milliseconds. A song holds it longer. */
-export const holdFor = (song: Song | null) => (song ? 15_000 : 5_000);
+/** How long one part of a story stays up, in milliseconds. A song holds a photo longer. A video plays through, up to Instagram's minute. */
+export const holdFor = (song: Song | null, seconds?: number | null) => (seconds ? Math.min(60, seconds) * 1000 : song ? 15_000 : 5_000);

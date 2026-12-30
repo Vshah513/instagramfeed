@@ -6,9 +6,10 @@ import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordi
 import { CSS } from "@dnd-kit/utilities";
 import { useLayoutEffect, useRef, useState } from "react";
 import { dropIndex, type Post } from "@/lib/optimistic";
+import { isVideo } from "@/lib/media";
 import { act, useProof } from "@/lib/store";
 import { buzz, setUi, useUi } from "@/lib/ui";
-import { Bubble, Check, Pin, Stack } from "../icons";
+import { Bubble, Check, Pin, Reel, Stack } from "../icons";
 import { Button, GridCrop, cx } from "../ui";
 
 export function ProfileGrid({ posts }: { posts: Post[] }) {
@@ -76,7 +77,7 @@ export function ProfileGrid({ posts }: { posts: Post[] }) {
 }
 
 function Tile({ post, clean, index, fixed }: { post: Post; clean: boolean; index: number; fixed: boolean }) {
-  const { state, isOwner } = useProof();
+  const { state, isOwner, photo } = useProof();
   const { flight } = useUi();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: post.id, disabled: fixed });
   const options = post.source === "planned" ? [post.slides[0], ...post.alternates] : [post.slides[0]];
@@ -113,6 +114,7 @@ function Tile({ post, clean, index, fixed }: { post: Post; clean: boolean; index
           <span key={frame.photoId} className={cx("absolute inset-0 overflow-hidden", turn > 0 && "settle")}><GridCrop frame={frame} ratio={post.ratio} eager={index < 12} /></span>
           {post.pinned && <Pin size={17} className="absolute top-2 right-2 fill-white text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)]" />}
           {!post.pinned && Math.max(post.slides.length, post.igSlides ?? 0) > 1 && <Stack size={18} className="absolute top-2 right-2 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)]" />}
+          {!post.pinned && Math.max(post.slides.length, post.igSlides ?? 0) <= 1 && isVideo(photo.get(frame.photoId)) && <Reel size={18} data-video className="absolute top-2 right-2 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)]" />}
           {!clean && planned && (
             <span className="absolute bottom-2 left-2 flex items-center gap-1">
               <span className="grid size-5 place-items-center rounded-full bg-accent text-accent-ink ring-2 ring-white/90">{post.status === "ready" && <Check size={12} strokeWidth={3} />}</span>

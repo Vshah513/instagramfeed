@@ -28,6 +28,8 @@ export const photos = pgTable("photos", {
   width: integer().notNull(),
   height: integer().notNull(),
   bytes: integer().notNull(),
+  /** How long it plays. Only videos have this. */
+  seconds: doublePrecision(),
   stats: jsonb().$type<PhotoStats>(),
   createdAt: now(),
 });

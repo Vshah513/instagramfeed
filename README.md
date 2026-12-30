@@ -2,8 +2,8 @@
 
 Plan an Instagram post, see it on a copy of your profile, and let a few invited friends weigh in.
 
-- **Workshop:** import photos, build single posts or carousels, crop, write the caption.
-- **Preview:** see a post as it will look, with up to 20 photos to swipe and its song playing.
+- **Workshop:** import photos and videos, build single posts or carousels, crop, write the caption.
+- **Preview:** see a post as it will look, with up to 20 photos and videos to swipe and its song playing.
 - **Stories:** plan them the same way and play them from the ring around your profile photo.
 - **Feed:** your profile with planned posts above your real ones. Drag to rearrange, style highlight icons, switch between light and dark.
 - **People:** one private link per friend. They can suggest and comment. Nothing changes until you accept it.
@@ -56,7 +56,7 @@ Keep `AUTH_SECRET` the same. Replacing it signs everyone out, and Instagram has 
 
 ## Costs
 
-Photos are resized on the device before upload, and the app stops accepting them at 5 GB. Storage is billed through your Vercel plan. The database checks slow down and then stop when the app sits idle, so the free tier can sleep.
+Photos are resized on the device before upload. Videos (MP4 or MOV, up to 200 MB each) are kept at full size, minus the place they were filmed, so they fill storage much faster. The app stops accepting both at 5 GB, or 250 MB per friend. Storage is billed through your Vercel plan. The database checks slow down and then stop when the app sits idle, so the free tier can sleep.
 
 ## Bring in posts you've already shared
 

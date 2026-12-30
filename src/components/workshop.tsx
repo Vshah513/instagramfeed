@@ -6,12 +6,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import type { Kind } from "@/lib/actions";
 import type { Photo, Post } from "@/lib/optimistic";
+import { countOf, isVideo } from "@/lib/media";
 import { act, makeId, useProof } from "@/lib/store";
 import { buzz, setUi, useUi } from "@/lib/ui";
 import { useUploads } from "@/lib/uploads";
 import { Bubble, Check, Close, Note, Plus, Stack, Trash } from "./icons";
 import { Arriving, ImportButton, discard, useLoose } from "./photo-picker";
-import { Button, Framed, IconButton, RATIO, cx, stiff } from "./ui";
+import { Button, Framed, IconButton, RATIO, VideoMark, cx, stiff } from "./ui";
 
 export const STATUS_LABEL = { idea: "Idea", draft: "On the feed", ready: "Ready", posted: "Posted" } as const;
 
@@ -25,6 +26,7 @@ export function Workshop() {
   // Posted stories have no place on the grid, so they stay here until deleted.
   const stories = state.posts.filter((p) => p.kind === "story").sort((a, b) => Number(a.status === "posted") - Number(b.status === "posted"));
   const live = picked.filter((id) => loose.some((p) => p.id === id));
+  const chosen = loose.filter((p) => live.includes(p.id));
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
@@ -51,15 +53,15 @@ export function Workshop() {
       }}>
       <header className="flex min-h-11 items-center justify-between gap-4 pt-2 pb-6">
         <h1 className="title">Workshop</h1>
-        {!empty && <ImportButton className="bg-surface/70! backdrop-blur-md"><Plus size={19} />Photos</ImportButton>}
+        {!empty && <ImportButton className="bg-surface/70! backdrop-blur-md"><Plus size={19} />Photos or videos</ImportButton>}
       </header>
 
       {empty && (
         <div className="grid min-h-[58dvh] content-center justify-items-start gap-6">
           <p className="max-w-[17ch] text-[clamp(1.6rem,6.4vw,2.1rem)] leading-[1.12] font-medium tracking-[-0.035em]">
-            {isOwner ? "Bring in a few photos you might post." : "Nothing here yet. Got a photo that would fit?"}
+            {isOwner ? "Bring in a few photos or videos you might post." : "Nothing here yet. Got a photo or video that would fit?"}
           </p>
-          <ImportButton tone="solid"><Plus size={19} />Choose photos</ImportButton>
+          <ImportButton tone="solid"><Plus size={19} />Choose photos or videos</ImportButton>
           <p className="quiet hidden lg:block">You can also drop them anywhere on this page.</p>
         </div>
       )}
@@ -80,7 +82,7 @@ export function Workshop() {
       {(loose.length > 0 || uploads.length > 0) && (
         <section aria-labelledby="loose" className="pt-6">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 id="loose" className="heading">Loose photos</h2>
+            <h2 id="loose" className="heading">{loose.some(isVideo) ? "Loose photos and videos" : "Loose photos"}</h2>
             <p role="status" className="quiet num text-[14px]">{uploads.length ? `Adding ${uploads.length}…` : live.length ? `${live.length} picked` : "Tap to pick"}</p>
           </div>
           <ul className="grid grid-cols-4 gap-1.5 xl:grid-cols-6">
@@ -104,9 +106,9 @@ export function Workshop() {
             <div className="rounded-[28px] bg-surface p-1.5 shadow-[0_8px_30px_rgb(0_0_0/0.2)]">
               <div className="flex items-center">
               <IconButton label="Clear" onClick={() => setPicked([])}><Close size={19} /></IconButton>
-              <p className="num flex-1 text-center text-[14px]">{live.length > 20 ? `${live.length} picked. 20 is the most for one post.` : live.length === 1 ? "1 photo" : `${live.length} photos`}</p>
+              <p className="num flex-1 text-center text-[14px]">{live.length > 20 ? `${live.length} picked. 20 is the most for one post.` : countOf(chosen)}</p>
               {isOwner && <IconButton label="Delete picked photos" onClick={() => {
-                if (confirm(live.length === 1 ? "Delete this photo?" : `Delete ${live.length} photos?`)) { void discard(live); setPicked([]); }
+                if (confirm(`Delete ${countOf(chosen)}?`)) { void discard(live); setPicked([]); }
               }}><Trash size={19} /></IconButton>}
               {!isOwner && <span className="w-11" />}
               </div>
@@ -144,7 +146,7 @@ function PostCard({ post, hot }: { post: Post; hot: boolean }) {
         aria-label={story ? `Open story: ${post.slides.length} ${post.slides.length === 1 ? "photo" : "photos"}, ${label}` : `Open post: ${post.caption.split("\n")[0] || "no caption"}, ${label}`}>
         <span className={cx("settle relative block overflow-hidden rounded-(--radius-card) bg-sunk transition-shadow",
           (isOver || editing === post.id) && "ring-3 ring-accent", hot && !isOver && "ring-1 ring-line")} style={{ aspectRatio: RATIO[post.ratio] }}>
-          {post.slides[0] && <Framed frame={post.slides[0]} />}
+          {post.slides[0] && <><Framed frame={post.slides[0]} /><VideoMark id={post.slides[0].photoId} className="bottom-2.5 left-2.5" /></>}
           {post.slides.length > 1 && <Stack size={20} className="absolute top-3 right-3 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.5)]" />}
         </span>
         <span className="mt-2.5 block px-1">
@@ -167,9 +169,9 @@ function LoosePhoto({ photo, order, onToggle }: { photo: Photo; order: number; o
   const on = order >= 0;
   return (
     <li>
-      <button ref={setNodeRef} type="button" {...attributes} {...listeners} role="button" aria-pressed={on} aria-label="Loose photo" onClick={onToggle}
+      <button ref={setNodeRef} type="button" {...attributes} {...listeners} role="button" aria-pressed={on} aria-label={isVideo(photo) ? "Loose video" : "Loose photo"} onClick={onToggle}
         className={cx("photo settle relative block aspect-square w-full overflow-hidden rounded-[10px] bg-sunk transition-[transform,opacity] duration-200", on && "scale-[0.92] ring-3 ring-accent", isDragging && "opacity-30")}>
-        <Framed frame={{ photoId: photo.id, focusX: 0.5, focusY: 0.5, zoom: 1 }} />
+        <Framed frame={{ photoId: photo.id, focusX: 0.5, focusY: 0.5, zoom: 1 }} /><VideoMark id={photo.id} />
         {on && <span className="num absolute top-1.5 right-1.5 grid size-5.5 place-items-center rounded-full bg-accent text-[12px] font-semibold text-accent-ink">{order + 1}</span>}
       </button>
     </li>

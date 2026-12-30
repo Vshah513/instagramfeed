@@ -1,6 +1,7 @@
 "use client";
 import type { PhotoStats, Ratio } from "./actions";
-import type { Frame, Post } from "./optimistic";
+import { isVideo } from "./media";
+import type { Frame, Photo, Post } from "./optimistic";
 import { visible } from "./second-eye";
 import { photoUrl } from "./store";
 import { backdrop } from "./story";
@@ -31,14 +32,21 @@ export async function cropped(frame: Frame, ratio: Ratio, size: "thumb" | "full"
   return c;
 }
 
-/** Every photo in the post at the size Instagram keeps, in order. */
-export async function renderPost(post: Post, statsOf: (photoId: string) => PhotoStats | null): Promise<File[]> {
+/** Everything in the post, in order. Photos are cropped to the size Instagram keeps. Videos go as they are. */
+export async function renderPost(post: Post, shotOf: (photoId: string) => Photo | undefined): Promise<File[]> {
   const files: File[] = [];
   for (const [i, frame] of post.slides.entries()) {
-    const c = await cropped(frame, post.ratio, "full", 1080, statsOf(frame.photoId));
+    const shot = shotOf(frame.photoId), name = `${post.kind}-${String(i + 1).padStart(2, "0")}`;
+    if (isVideo(shot)) {
+      const res = await fetch(photoUrl(frame.photoId, "video"));
+      if (!res.ok) throw new Error("video");
+      files.push(new File([await res.blob()], `${name}.mp4`, { type: "video/mp4" }));
+      continue;
+    }
+    const c = await cropped(frame, post.ratio, "full", 1080, shot?.stats);
     const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("encode"))), "image/jpeg", 0.93));
     c.width = 0;
-    files.push(new File([blob], `${post.kind}-${String(i + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" }));
+    files.push(new File([blob], `${name}.jpg`, { type: "image/jpeg" }));
   }
   return files;
 }

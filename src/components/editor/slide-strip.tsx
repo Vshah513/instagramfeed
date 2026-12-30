@@ -3,14 +3,16 @@ import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, us
 import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Post } from "@/lib/optimistic";
-import { act } from "@/lib/store";
+import { isVideo } from "@/lib/media";
+import { act, useProof } from "@/lib/store";
 import { buzz } from "@/lib/ui";
 import { Plus } from "../icons";
-import { Framed, cx } from "../ui";
+import { Framed, VideoMark, cx } from "../ui";
 
 export function SlideStrip({ post, selected, onSelect, onAdd }: {
   post: Post; selected: string; onSelect: (id: string) => void; onAdd: () => void;
 }) {
+  const { photo } = useProof();
   const ids = post.slides.map((s) => s.photoId);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -28,8 +30,8 @@ export function SlideStrip({ post, selected, onSelect, onAdd }: {
       <SortableContext items={ids} strategy={horizontalListSortingStrategy}>
         <ul className="hscroll -mx-5 flex gap-2 px-5 py-1" aria-label="Photos in this post, in order">
           {post.slides.map((s, i) => (
-            <Thumb key={s.photoId} id={s.photoId} on={selected === s.photoId} label={`Photo ${i + 1} of ${ids.length}`} onSelect={() => onSelect(s.photoId)}>
-              <Framed frame={s} />
+            <Thumb key={s.photoId} id={s.photoId} on={selected === s.photoId} label={`${isVideo(photo.get(s.photoId)) ? "Video" : "Photo"} ${i + 1} of ${ids.length}`} onSelect={() => onSelect(s.photoId)}>
+              <Framed frame={s} /><VideoMark id={s.photoId} />
             </Thumb>
           ))}
           <li className="shrink-0"><button type="button" onClick={onAdd} aria-label="Add photos" disabled={ids.length >= 20}

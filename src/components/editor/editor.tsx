@@ -3,13 +3,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { RATIOS, type Ratio } from "@/lib/actions";
 import type { Post } from "@/lib/optimistic";
+import { isVideo } from "@/lib/media";
 import { act, toast, useProof } from "@/lib/store";
 import { setUi, useWide } from "@/lib/ui";
 import { Discussion } from "../discussion";
 import { Back, Close, Eye, Play, Plus, Swap, Trash } from "../icons";
 import { PhotoPicker } from "../photo-picker";
 import { SongSection } from "../song";
-import { Button, Framed, IconButton, Segmented, Sheet, inputClass } from "../ui";
+import { Button, Framed, IconButton, Segmented, Sheet, VideoMark, inputClass } from "../ui";
 import { PostIt } from "./post-it";
 import { SecondEye } from "./second-eye";
 import { SlideStrip } from "./slide-strip";
@@ -93,7 +94,7 @@ function EditorBody({ post }: { post: Post }) {
         <Button onClick={() => setUi(story ? { story: post.id } : { viewing: post.id })}>{story ? <Play size={18} /> : <Eye size={19} />}{story ? "Play" : "Preview"}</Button>
         {!isCover && !story && <Button onClick={() => void act({ type: "setCover", postId: post.id, photoId: current.photoId })}><Swap size={18} />{isOwner ? "Make cover" : "Suggest as cover"}</Button>}
         {isOwner && (isAlt || post.slides.length > 1) && (
-          <IconButton label="Take this photo out of the post" className="bg-sunk" onClick={() => {
+          <IconButton label={`Take this ${isVideo(photo.get(current.photoId)) ? "video" : "photo"} out of the post`} className="bg-sunk" onClick={() => {
             void act({ type: "removeFromPost", postId: post.id, photoId: current.photoId });
             setSel(post.slides.find((s) => s !== current)?.photoId ?? "");
           }}><Trash size={19} /></IconButton>
@@ -112,7 +113,7 @@ function EditorBody({ post }: { post: Post }) {
             <li key={f.photoId} className="shrink-0">
               <button type="button" aria-label="Cover option" aria-current={f === current} onClick={() => setSel(f.photoId)}
                 className={`relative block h-20 w-16 overflow-hidden rounded-[12px] bg-sunk ${f === current ? "ring-2 ring-accent ring-offset-2 ring-offset-paper" : ""}`}>
-                <Framed frame={f} />
+                <Framed frame={f} /><VideoMark id={f.photoId} />
               </button>
             </li>
           ))}
@@ -140,9 +141,9 @@ function EditorBody({ post }: { post: Post }) {
         </div>
       )}
 
-      <PhotoPicker open={adding !== null} onClose={() => setAdding(null)} title={adding === "alternate" ? "Cover options" : "Add photos"}
+      <PhotoPicker open={adding !== null} onClose={() => setAdding(null)} title={adding === "alternate" ? "Cover options" : "Add photos or videos"}
         max={adding === "slide" ? 20 - post.slides.length : 8} exclude={new Set(all.map((f) => f.photoId))}
-        confirm={(n) => `${isOwner ? "Add" : "Suggest"} ${n} ${n === 1 ? "photo" : "photos"}`}
+        confirm={(count) => `${isOwner ? "Add" : "Suggest"} ${count}`}
         onPick={(photoIds) => void act({ type: "addPhotos", postId: post.id, photoIds, role: adding ?? "slide" })} />
     </div>
   );

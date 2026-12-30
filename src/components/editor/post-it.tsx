@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Post } from "@/lib/optimistic";
+import { countOf, isVideo } from "@/lib/media";
 import { act, toast, useProof } from "@/lib/store";
 import { Check } from "../icons";
 import { SongCard } from "../song";
-import { Button, Framed, RATIO, Sheet } from "../ui";
+import { Button, Framed, RATIO, Sheet, VideoMark } from "../ui";
 
 export function PostIt({ post }: { post: Post }) {
   const [open, setOpen] = useState(false);
@@ -27,13 +28,13 @@ function Body({ post, onClose }: { post: Post; onClose: () => void }) {
   const story = post.kind === "story";
   useEffect(() => {
     let live = true;
-    void import("@/lib/render").then((m) => m.renderPost(first.post, (id) => first.photo.get(id)?.stats ?? null))
+    void import("@/lib/render").then((m) => m.renderPost(first.post, (id) => first.photo.get(id)))
       .then((f) => { if (live) setFiles(f); }).catch(() => { if (live) setError(true); });
     return () => { live = false; };
   }, [first]);
 
   const share = !!files && matchMedia("(pointer: coarse)").matches && !!navigator.canShare?.({ files });
-  const n = post.slides.length;
+  const n = post.slides.length, shots = post.slides.map((s) => photo.get(s.photoId)), count = countOf(shots);
   const copy = () => navigator.clipboard.writeText(post.caption).then(() => setCopied(true), () => toast("Couldn't copy the caption.", "bad"));
   const send = async () => {
     if (!files) return;
@@ -55,7 +56,7 @@ function Body({ post, onClose }: { post: Post; onClose: () => void }) {
   return (
     <div className="space-y-6">
       <ul className="hscroll -mx-5 flex gap-2 px-5">
-        {post.slides.map((s) => <li key={s.photoId} className="relative h-44 shrink-0 overflow-hidden rounded-(--radius-tile) bg-sunk" style={{ aspectRatio: RATIO[post.ratio] }}><Framed frame={s} /></li>)}
+        {post.slides.map((s) => <li key={s.photoId} className="relative h-44 shrink-0 overflow-hidden rounded-(--radius-tile) bg-sunk" style={{ aspectRatio: RATIO[post.ratio] }}><Framed frame={s} /><VideoMark id={s.photoId} className="bottom-2 left-2" /></li>)}
       </ul>
       {story ? null : post.caption ? (
         <div className="flex items-start gap-3">
@@ -69,7 +70,7 @@ function Body({ post, onClose }: { post: Post; onClose: () => void }) {
           <p>{post.song.part && <>Use this part: {post.song.part}. </>}Songs can&apos;t be sent along, so search for it under {story ? "Music in the story stickers" : "Add music"} in Instagram.</p>
         </div>
       )}
-      {error ? <p role="alert">The photos couldn&apos;t be prepared. Close this and try again.</p> : sent ? (
+      {error ? <p role="alert">The {count.split(" ")[1]} couldn&apos;t be prepared. Close this and try again.</p> : sent ? (
         <div className="space-y-3">
           <p>Once it&apos;s up on Instagram, mark it here so it stops counting as planned.</p>
           <Button tone="solid" className="w-full" onClick={() => { void act({ type: "updatePost", postId: post.id, status: "posted" }); toast("Marked as posted"); onClose(); }}>It&apos;s posted</Button>
@@ -78,9 +79,9 @@ function Body({ post, onClose }: { post: Post; onClose: () => void }) {
       ) : (
         <>
           <Button tone="solid" className="w-full" disabled={!files} onClick={send}>
-            {!files ? "Getting it ready…" : share ? "Share to Instagram" : n > 1 ? `Download ${n} photos` : "Download photo"}
+            {!files ? "Getting it ready…" : share ? "Share to Instagram" : `Download ${n > 1 ? count : count.split(" ")[1]}`}
           </Button>
-          <p className="quiet text-[14px]">{story ? (share || !files ? "Pick Instagram, then choose Story." : "Send these to your phone, since stories are posted from the app.") : share || !files ? "Pick Instagram, then paste the caption. It's copied for you." : "Then upload at instagram.com and paste the caption. It's copied for you."}{n > 1 && " The photos are numbered in order."}</p>
+          <p className="quiet text-[14px]">{story ? (share || !files ? "Pick Instagram, then choose Story." : "Send these to your phone, since stories are posted from the app.") : share || !files ? "Pick Instagram, then paste the caption. It's copied for you." : "Then upload at instagram.com and paste the caption. It's copied for you."}{n > 1 && " They're numbered in order."}{shots.some(isVideo) && " Videos go at their full size, so set their crop in Instagram."}</p>
         </>
       )}
     </div>

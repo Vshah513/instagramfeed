@@ -13,7 +13,7 @@ import { feedOf, predict, storiesOf } from "@/lib/optimistic";
 import { perform } from "@/lib/apply";
 import { allowAttempt, type Actor } from "@/lib/auth";
 import { readState } from "@/lib/state";
-import { fileSize, photoKey, writeFile } from "@/lib/storage";
+import { fileSize, photoKey, readVideo, writeFile } from "@/lib/storage";
 
 process.env.PROOF_DATA_DIR = mkdtempSync(path.join(tmpdir(), "proof-test-"));
 const owner: Actor = { role: "owner" };
@@ -71,6 +71,36 @@ describe("saving photos together", () => {
     await perform(db, sam, many("photo-z1", "photo-z2"));
     expect((await view()).photos.every((p) => !p.approved && p.addedBy === "person-sam")).toBe(true);
     expect((await view(lee)).photos).toHaveLength(0);
+  });
+});
+
+describe("videos", () => {
+  const clip = (id: string): Action => ({ type: "registerPhotos", photos: [{ id, width: 1080, height: 1920, stats: null, seconds: 3.2 }] });
+  const stills = async (id: string) => { await writeFile(photoKey(id, "full"), new ArrayBuffer(100)); await writeFile(photoKey(id, "thumb"), new ArrayBuffer(10)); };
+
+  it("needs the clip as well as its still, and counts and deletes all of it", async () => {
+    await stills("video-a1");
+    await expect(perform(db, owner, clip("video-a1"))).rejects.toThrow(/Try that video again/);
+    await writeFile(photoKey("video-a1", "video"), new ArrayBuffer(5000));
+    await perform(db, owner, clip("video-a1"));
+    const s = await view();
+    expect(s.photos[0]).toMatchObject({ id: "video-a1", seconds: 3.2 });
+    expect(s.storage!.used).toBe(5110);
+    await perform(db, owner, { type: "deletePhotos", photoIds: ["video-a1"] });
+    expect(await fileSize(photoKey("video-a1", "video"))).toBeNull();
+  });
+  it("hands over just the part a browser asks for", async () => {
+    await writeFile(photoKey("video-b1", "video"), new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).buffer);
+    const ask = async (range: string | null) => {
+      const r = (await readVideo("video-b1", range))!;
+      return [r.status, r.headers.get("content-range"), [...new Uint8Array(await r.arrayBuffer())].join("")];
+    };
+    expect(await ask(null)).toEqual([200, null, "0123456789"]);
+    expect(await ask("bytes=0-1")).toEqual([206, "bytes 0-1/10", "01"]);
+    expect(await ask("bytes=7-")).toEqual([206, "bytes 7-9/10", "789"]);
+    expect(await ask("bytes=-2")).toEqual([206, "bytes 8-9/10", "89"]);
+    expect(await ask("bytes=50-")).toEqual([416, "bytes */10", ""]);
+    expect(await readVideo("video-none", null)).toBeNull();
   });
 });
 

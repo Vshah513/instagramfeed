@@ -54,6 +54,8 @@ const newPhoto = z.object({
   width: z.number().int().positive().max(10000),
   height: z.number().int().positive().max(10000),
   stats: photoStats.nullable(),
+  /** How long it plays, for a video. */
+  seconds: z.number().positive().max(3600).nullish(),
 });
 export type NewPhoto = z.infer<typeof newPhoto>;
 

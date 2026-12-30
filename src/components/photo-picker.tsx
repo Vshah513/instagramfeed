@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { countOf, isVideo } from "@/lib/media";
 import { act, toast, useProof } from "@/lib/store";
 import { importPhotos, useUploads, type Upload } from "@/lib/uploads";
 import { Check, Plus } from "./icons";
-import { Button, Framed, Sheet, cx } from "./ui";
+import { Button, Framed, Sheet, VideoMark, cx } from "./ui";
 
 export function ImportButton({ onDone, className, children, tone = "soft" }: {
   onDone?: (ids: string[]) => void; className?: string; children: React.ReactNode; tone?: "solid" | "soft" | "plain";
@@ -25,7 +26,7 @@ export function ImportButton({ onDone, className, children, tone = "soft" }: {
     <>
       <Button tone={tone} className={className} onClick={() => { opened.current = Date.now(); input.current?.click(); }}>{children}</Button>
       {/* Naming .heic here as well makes Safari on a Mac convert every other photo to it first. */}
-      <input ref={input} type="file" accept="image/*" multiple hidden data-testid="import"
+      <input ref={input} type="file" accept="image/*,video/*" multiple hidden data-testid="import"
         onChange={async (e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
@@ -57,7 +58,7 @@ export function useLoose() {
 }
 
 export function PhotoPicker({ open, onClose, title, confirm, max = 20, exclude, onPick }: {
-  open: boolean; onClose: () => void; title: string; confirm: (n: number) => string; max?: number;
+  open: boolean; onClose: () => void; title: string; confirm: (count: string) => string; max?: number;
   exclude?: Set<string>; onPick: (ids: string[]) => void;
 }) {
   const { state } = useProof();
@@ -72,7 +73,7 @@ export function PhotoPicker({ open, onClose, title, confirm, max = 20, exclude, 
   return (
     <Sheet open={open} onClose={close} title={title} tall
       action={<ImportButton tone="plain" onDone={(ids) => setPicked((n) => (max === 1 ? ids.slice(0, 1) : [...n, ...ids].slice(0, max)))}><Plus size={20} />New</ImportButton>}>
-      {choices.length + uploads.length === 0 && <p className="quiet py-16 text-center">Nothing here yet. Tap New to bring in a photo.</p>}
+      {choices.length + uploads.length === 0 && <p className="quiet py-16 text-center">Nothing here yet. Tap New to bring in a photo or video.</p>}
       <ul className="grid grid-cols-3 gap-2 pb-20">
         {uploads.map((u) => <li key={u.id} className="relative aspect-[3/4] overflow-hidden rounded-(--radius-tile) bg-sunk">
           <Arriving upload={u} /></li>)}
@@ -80,9 +81,10 @@ export function PhotoPicker({ open, onClose, title, confirm, max = 20, exclude, 
           const n = picked.indexOf(p.id);
           return (
             <li key={p.id}>
-              <button type="button" aria-pressed={n >= 0} aria-label="Photo" onClick={() => toggle(p.id)}
+              <button type="button" aria-pressed={n >= 0} aria-label={isVideo(p) ? "Video" : "Photo"} onClick={() => toggle(p.id)}
                 className={cx("relative block aspect-[3/4] w-full overflow-hidden rounded-(--radius-tile) bg-sunk transition-[scale] duration-200", n >= 0 && "scale-[0.94] ring-3 ring-accent")}>
                 <Framed frame={{ photoId: p.id, focusX: 0.5, focusY: 0.5, zoom: 1 }} />
+                <VideoMark id={p.id} className="bottom-1.5 left-1.5" />
                 {n >= 0 && <span className="num absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-accent text-[13px] font-semibold text-accent-ink">{max === 1 ? <Check size={15} /> : n + 1}</span>}
               </button>
             </li>
@@ -91,7 +93,7 @@ export function PhotoPicker({ open, onClose, title, confirm, max = 20, exclude, 
       </ul>
       {picked.length > 0 && (
         <div className="sticky bottom-0 flex justify-center">
-          <Button tone="solid" className="shadow-[0_8px_24px_rgb(0_0_0/0.22)]" onClick={() => { onPick(picked); close(); }}>{confirm(picked.length)}</Button>
+          <Button tone="solid" className="shadow-[0_8px_24px_rgb(0_0_0/0.22)]" onClick={() => { onPick(picked); close(); }}>{confirm(countOf(picked.map((id) => state.photos.find((p) => p.id === id))))}</Button>
         </div>
       )}
     </Sheet>

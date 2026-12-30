@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { storiesOf, type Post } from "@/lib/optimistic";
 import { mute, play, stop, usePlayer } from "@/lib/player";
+import { isVideo } from "@/lib/media";
 import { photoUrl, useProof } from "@/lib/store";
 import { holdFor } from "@/lib/story";
 import { setUi, useUi } from "@/lib/ui";
@@ -20,9 +21,10 @@ export function StoryPlayer() {
 const close = () => setUi({ story: null });
 
 function Player({ posts }: { posts: Post[] }) {
-  const { state, isOwner } = useProof();
+  const { state, isOwner, photo } = useProof();
   const dialog = useRef<HTMLDialogElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
+  const clip = useRef<HTMLVideoElement>(null);
   const pressed = useRef(0);
   const [at, setAt] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -35,6 +37,8 @@ function Player({ posts }: { posts: Post[] }) {
   const { post, frame, i } = shots[Math.min(at, count - 1)];
   const { song } = post;
   const still = paused || held;
+  const seconds = photo.get(frame.photoId)?.seconds;
+  const refused = useCallback(() => setSilent(true), []);
 
   const [round, setRound] = useState(0);
   const go = useCallback((by: number) => {
@@ -64,13 +68,18 @@ function Player({ posts }: { posts: Post[] }) {
 
   // Counted by hand rather than with a CSS animation, which reduced-motion settings would end at once.
   const done = useRef(0);
-  useEffect(() => { done.current = 0; if (bar.current) bar.current.style.width = "0%"; }, [at, round]);
-  const hold = holdFor(song);
+  useEffect(() => { done.current = 0; if (bar.current) bar.current.style.width = "0%"; if (clip.current) clip.current.currentTime = 0; }, [at, round]);
+  const hold = holdFor(song, seconds);
   useEffect(() => {
     if (still) return;
-    let last = performance.now(), id = 0;
+    let last = 0, id = 0;
     const step = (t: number) => {
-      done.current += Math.min(100, Math.max(0, t - last)); last = t;
+      last ||= t;
+      const v = clip.current;
+      // A video keeps its own time, so a slow connection doesn't cut it short.
+      if (v && !v.error) done.current = v.ended ? hold : v.currentTime * 1000;
+      else done.current += Math.min(100, Math.max(0, t - last));
+      last = t;
       if (bar.current) bar.current.style.width = `${Math.min(100, (done.current / hold) * 100)}%`;
       if (done.current >= hold) go(1);
       else id = requestAnimationFrame(step);
@@ -90,7 +99,7 @@ function Player({ posts }: { posts: Post[] }) {
     onClick: (e: React.MouseEvent) => { if (e.detail === 0 || Date.now() - pressed.current < 300) go(by); },
   });
   const p = state.profile;
-  const sounding = now.on && now.url === url;
+  const sounding = song ? now.on && now.url === url : !silent;
 
   return (
     <dialog ref={dialog} tabIndex={-1} className="sheet bg-black! outline-none!" aria-label="Story preview" onCancel={(e) => { e.preventDefault(); close(); }}
@@ -98,7 +107,8 @@ function Player({ posts }: { posts: Post[] }) {
       <div className="flex h-full flex-col items-center justify-center gap-3 pt-(--safe-t) pb-[calc(var(--safe-b)+12px)]">
         <div data-story={post.id} data-photo={frame.photoId} className="ig relative min-h-0 w-full overflow-hidden rounded-[14px] bg-black! text-white! select-none"
           style={{ aspectRatio: "9 / 16", maxWidth: "calc((100dvh - var(--safe-t) - var(--safe-b) - 80px) * 0.5625)" }}>
-          <Framed key={frame.photoId} frame={frame} size="full" eager alt={`Story photo ${i + 1} of ${post.slides.length}`} />
+          <Framed key={frame.photoId} frame={frame} size="full" eager alt={`Story ${isVideo(photo.get(frame.photoId)) ? "video" : "photo"} ${i + 1} of ${post.slides.length}`}
+            playback={{ playing: !still, muted: silent || !!song, once: true, video: clip, onRefused: refused }} />
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-32 bg-linear-to-b from-black/55 to-transparent" />
           <button type="button" aria-label="Previous photo" className="photo absolute inset-y-0 left-0 w-1/3 touch-manipulation -outline-offset-3!" {...zone(-1)} />
           <button type="button" aria-label="Next photo" className="photo absolute inset-y-0 right-0 w-2/3 touch-manipulation -outline-offset-3!" {...zone(1)} />
@@ -119,11 +129,11 @@ function Player({ posts }: { posts: Post[] }) {
                 {song && <p className="flex items-center gap-1 text-[12px] leading-4"><Note size={12} className="shrink-0" /><span className="truncate">{song.artist} · {song.title}</span></p>}
               </div>
               <div className="pointer-events-auto flex">
-                {song && <IconButton label={sounding ? "Turn sound off" : "Turn sound on"} onClick={() => {
+                {(song || seconds != null) && <IconButton label={sounding ? "Turn sound off" : "Turn sound on"} onClick={() => {
                   if (sounding) { setSilent(true); return; }
                   setSilent(false); setPaused(false);
                   // Started from the tap itself, which is what phones insist on.
-                  play(song.preview);
+                  if (song) play(song.preview);
                 }}>{sounding ? <SoundOn /> : <SoundOff />}</IconButton>}
                 <IconButton label={paused ? "Resume" : "Pause"} onClick={() => setPaused(!paused)}>{paused ? <Play /> : <Pause />}</IconButton>
                 <IconButton label="Close story" onClick={close}><Close /></IconButton>

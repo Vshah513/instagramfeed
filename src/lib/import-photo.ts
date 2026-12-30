@@ -1,8 +1,9 @@
 import { analyze, sharpnessOf, type Pixels } from "./analyze";
 import type { PhotoStats } from "./actions";
+import { withoutDetails } from "./media";
 
 const FULL = 2160, THUMB = 640, SAMPLE = 200;
-export type Prepared = { full: Blob; thumb: Blob; width: number; height: number; stats: PhotoStats };
+export type Prepared = { full: Blob; thumb: Blob; width: number; height: number; stats: PhotoStats; video?: Blob; seconds?: number };
 
 type Drawable = ImageBitmap | HTMLImageElement;
 const sizeOf = (s: Drawable) =>
@@ -50,11 +51,14 @@ export function measure(src: CanvasImageSource, w: number, h: number): PhotoStat
 export async function prepare(file: Blob): Promise<Prepared> {
   const src = await decode(file);
   const [w, h] = sizeOf(src);
+  return shrink(src, w, h);
+}
+async function shrink(src: CanvasImageSource, w: number, h: number): Promise<Prepared> {
   if (!w || !h) throw new Error("empty");
   const k = Math.min(1, FULL / Math.max(w, h));
   const width = Math.max(1, Math.round(w * k)), height = Math.max(1, Math.round(h * k));
   const full = draw(src, width, height);
-  if ("close" in src) src.close();
+  if (src instanceof ImageBitmap) src.close();
   // Thumbnails are sized by their short side so a tall photo still looks sharp in the grid.
   const t = Math.min(1, THUMB / Math.min(width, height));
   const thumb = draw(full, Math.round(width * t), Math.round(height * t));
@@ -62,6 +66,35 @@ export async function prepare(file: Blob): Promise<Prepared> {
   const stats = measure(thumb, thumb.width, thumb.height);
   full.width = thumb.width = 0; // iOS frees canvas memory only when the canvas is emptied
   return { full: a, thumb: b, width, height, stats };
+}
+
+/** Takes a still from near the start. The clip itself is kept as it is, apart from where it was filmed. */
+export async function prepareVideo(file: Blob): Promise<Prepared> {
+  const video = await withoutDetails(file);
+  const url = URL.createObjectURL(video);
+  const v = document.createElement("video");
+  const once = (name: string, ready: () => boolean) => new Promise<void>((ok, no) => {
+    if (ready()) return ok();
+    v.addEventListener(name, () => ok(), { once: true });
+    v.addEventListener("error", () => no(new Error("unreadable video")), { once: true });
+    setTimeout(() => no(new Error("video took too long")), 20_000);
+  });
+  try {
+    v.muted = v.playsInline = true;
+    v.preload = "auto";
+    v.src = url;
+    await once("loadedmetadata", () => v.readyState >= 1);
+    // iPhones don't read any frames until asked to play.
+    v.play().then(() => v.pause(), () => { /* Low Power Mode refuses, and the seek below may still do */ });
+    const seeked = once("seeked", () => false);
+    v.currentTime = Math.min(0.1, v.duration / 2);
+    await seeked;
+    await once("loadeddata", () => v.readyState >= 2);
+    return { ...(await shrink(v, v.videoWidth, v.videoHeight)), video, seconds: v.duration };
+  } finally {
+    v.removeAttribute("src"); v.load();
+    URL.revokeObjectURL(url);
+  }
 }
 
 export type CutPost = { blob: Blob; stats: PhotoStats };

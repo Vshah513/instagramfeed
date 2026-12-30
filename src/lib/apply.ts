@@ -5,6 +5,7 @@ import {
 } from "@/db/schema";
 import { GUEST_ACTIONS, type Action, type NewPhoto, type Suggestible } from "./actions";
 import { actorId, type Actor } from "./auth";
+import { MAX_VIDEO_BYTES } from "./media";
 import { fitsWhole } from "./story";
 import { newId, newToken, sha256 } from "./secrets";
 import { GUEST_QUOTA_BYTES, MAX_FILE_BYTES, QUOTA_BYTES, deleteFiles, fileSize, photoKey } from "./storage";
@@ -143,16 +144,19 @@ const photosIn = (a: Suggestible): string[] =>
 
 async function register(db: DB, actor: Actor, list: NewPhoto[]) {
   const sized = await Promise.all(list.map(async (p) => {
-    const [full, thumb] = await Promise.all([fileSize(photoKey(p.id, "full")), fileSize(photoKey(p.id, "thumb"))]);
-    if (full === null || thumb === null) throw new Refused("The upload didn't finish. Try that photo again.");
+    const [full, thumb, video] = await Promise.all([
+      fileSize(photoKey(p.id, "full")), fileSize(photoKey(p.id, "thumb")), p.seconds ? fileSize(photoKey(p.id, "video")) : 0,
+    ]);
+    if (full === null || thumb === null || video === null) throw new Refused(`The upload didn't finish. Try that ${p.seconds ? "video" : "photo"} again.`);
     if (full > MAX_FILE_BYTES || thumb > MAX_FILE_BYTES) throw new Refused("That photo is too large.");
-    return { ...p, bytes: full + thumb };
+    if (video > MAX_VIDEO_BYTES) throw new Refused("That video is too large.");
+    return { ...p, bytes: full + thumb + video };
   }));
   await assertRoom(db, actor, sized.reduce((n, p) => n + p.bytes, 0));
   // A moment apart, so photos saved together still have a settled order.
   const now = Date.now();
-  await db.insert(photos).values(sized.map(({ id, width, height, stats, bytes }, i) => ({
-    id, width, height, stats, bytes, addedBy: actorId(actor), approved: actor.role === "owner", createdAt: new Date(now + i),
+  await db.insert(photos).values(sized.map(({ id, width, height, stats, seconds, bytes }, i) => ({
+    id, width, height, stats, seconds, bytes, addedBy: actorId(actor), approved: actor.role === "owner", createdAt: new Date(now + i),
   }))).onConflictDoNothing();
 }
 

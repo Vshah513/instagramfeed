@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Post } from "@/lib/optimistic";
 import { mute, play, stop, usePlayer } from "@/lib/player";
+import { isVideo } from "@/lib/media";
 import { act, useProof } from "@/lib/store";
 import { setUi, useIgDark } from "@/lib/ui";
 import { Discussion } from "../discussion";
@@ -33,7 +34,10 @@ function Body({ post }: { post: Post }) {
   const turn = (by: number) => strip.current?.scrollBy({ left: by * strip.current.clientWidth, behavior: "smooth" });
   const { song } = post;
   const now = usePlayer();
-  const sounding = !!song && now.on && now.url === song.preview;
+  const [loud, setLoud] = useState(false);
+  const filming = isVideo(photo.get(post.slides[slide]?.photoId));
+  // A song plays over the post, so its videos stay quiet.
+  const sounding = song ? now.on && now.url === song.preview : loud;
   const clip = song?.preview;
   useEffect(() => { if (!clip) return; play(clip); return stop; }, [clip]);
   const cut = post.caption.split("\n")[0].slice(0, FOLD).trimEnd();
@@ -50,7 +54,8 @@ function Body({ post }: { post: Post }) {
             onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
             {post.slides.map((s, i) => (
               <div key={s.photoId} className="relative w-full shrink-0 snap-center overflow-hidden bg-(--ig-empty)" style={{ aspectRatio: shape }}>
-                <Framed frame={s} size="full" eager={i < 2} alt={`Photo ${i + 1} of ${post.slides.length}`} />
+                <Framed frame={s} size="full" eager={i < 2} alt={`${isVideo(photo.get(s.photoId)) ? "Video" : "Photo"} ${i + 1} of ${post.slides.length}`}
+                  playback={{ playing: i === slide, muted: !!song || !loud || i !== slide }} />
               </div>
             ))}
           </div>
@@ -58,7 +63,7 @@ function Body({ post }: { post: Post }) {
           {/* A mouse can't swipe, so it gets arrows. */}
           {slide > 0 && <IconButton label="Previous photo" className="absolute top-1/2 left-2 hidden! size-8! -translate-y-1/2 bg-white/85 text-black pointer-fine:grid!" onClick={() => turn(-1)}><Back size={16} /></IconButton>}
           {slide < post.slides.length - 1 && <IconButton label="Next photo" className="absolute top-1/2 right-2 hidden! size-8! -translate-y-1/2 bg-white/85 text-black pointer-fine:grid!" onClick={() => turn(1)}><Next size={16} /></IconButton>}
-          {song && <IconButton label={sounding ? "Turn sound off" : "Turn sound on"} className="absolute right-1.5 bottom-1.5" onClick={() => (sounding ? mute() : play(song.preview))}>
+          {(song || filming) && <IconButton label={sounding ? "Turn sound off" : "Turn sound on"} className="absolute right-1.5 bottom-1.5" onClick={() => (!song ? setLoud(!loud) : sounding ? mute() : play(song.preview))}>
             <span className="grid size-7 place-items-center rounded-full bg-black/65 text-white">{sounding ? <SoundOn size={15} /> : <SoundOff size={15} />}</span></IconButton>}
         </div>
         <div className="relative flex items-center gap-4 px-3 pt-3 pb-2" aria-hidden="true">

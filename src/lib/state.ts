@@ -40,7 +40,7 @@ export async function readState(db: DB, actor: Actor) {
       followers: base?.followers ?? 0, following: base?.following ?? 0,
       snippets: owner ? base?.snippets ?? [] : [],
     },
-    photos: ph.map(({ id, addedBy, approved, width, height, stats }) => ({ id, addedBy, approved, width, height, stats })),
+    photos: ph.map(({ id, addedBy, approved, width, height, stats, seconds }) => ({ id, addedBy, approved, width, height, stats, seconds })),
     posts: po.map((p) => ({
       id: p.id, kind: p.kind, song: p.song, source: p.source, status: p.status, caption: p.caption, notes: owner ? p.notes : "",
       ratio: p.ratio, takenAt: p.takenAt?.toISOString() ?? null, permalink: p.permalink, igSlides: p.igSlides,
