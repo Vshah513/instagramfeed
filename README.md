@@ -56,7 +56,7 @@ Keep `AUTH_SECRET` the same. Replacing it signs everyone out, and Instagram has 
 
 ## Costs
 
-Photos are resized on the device before upload. Videos (MP4 or MOV, up to 200 MB each) are kept at full size, minus the place they were filmed, so they fill storage much faster. The app stops accepting both at 5 GB, or 250 MB per friend. Storage is billed through your Vercel plan. The database checks slow down and then stop when the app sits idle, so the free tier can sleep.
+Photos are resized on the device before upload. Videos can be in any format, up to 350 MB each. Ones every device can play are kept as they are, minus the place they were filmed. The rest, and any over 200 MB, are converted to MP4 on the server with FFmpeg, which takes up to 5 minutes. Either way they fill storage much faster than photos. The app stops accepting both at 5 GB, or 250 MB per friend. Storage is billed through your Vercel plan. The database checks slow down and then stop when the app sits idle, so the free tier can sleep.
 
 ## Bring in posts you've already shared
 

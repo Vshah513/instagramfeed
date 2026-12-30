@@ -26,7 +26,7 @@ export function ImportButton({ onDone, className, children, tone = "soft" }: {
     <>
       <Button tone={tone} className={className} onClick={() => { opened.current = Date.now(); input.current?.click(); }}>{children}</Button>
       {/* Naming .heic here as well makes Safari on a Mac convert every other photo to it first. */}
-      <input ref={input} type="file" accept="image/*,video/*" multiple hidden data-testid="import"
+      <input ref={input} type="file" accept="image/*,video/*,.avi,.mts,.m2ts,.mpg,.mpeg,.mod,.tod,.mkv,.wmv,.3gp,.mxf,.dv" multiple hidden data-testid="import"
         onChange={async (e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";

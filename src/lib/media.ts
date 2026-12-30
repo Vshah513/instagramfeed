@@ -1,5 +1,7 @@
 /** Instagram takes bigger ones, but each has to be sent from a phone and kept in 5 GB. */
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+/** Anything bigger than that, or in a format devices can't play, is sent whole to be converted. */
+export const MAX_SOURCE_BYTES = 350 * 1024 * 1024;
 
 type Shot = { seconds?: number | null } | undefined;
 /** A video is kept as a still frame plus the clip itself, so anywhere that shows photos can show its still. */
@@ -19,7 +21,7 @@ export const clock = (seconds: number) => {
 /**
  * Phones write where a video was filmed into its description boxes. Renaming those boxes to "free",
  * the format's word for empty space, and blanking them removes that without moving a single frame.
- * Throws when the file isn't an MP4 or MOV.
+ * Throws when the file isn't an MP4 or MOV that every device can play. Those get converted instead.
  */
 export async function withoutDetails(file: Blob): Promise<Blob> {
   const boxAt = (v: DataView, at: number, end: number) => {
@@ -49,6 +51,10 @@ export async function withoutDetails(file: Blob): Promise<Blob> {
     if (at === 0 && type !== "ftyp") throw new Error("not a video");
     if (type === "moov") {
       const bytes = await file.slice(at, at + size).arrayBuffer();
+      // Older cameras put formats inside a MOV that only some devices play.
+      const inside = new TextDecoder("latin1").decode(bytes);
+      if (!/avc1|avc3|hvc1|hev1|dvh1|vp09|av01/.test(inside)) throw new Error("unusual picture format");
+      if (inside.includes("soun") && !/mp4a|Opus/.test(inside)) throw new Error("unusual sound format");
       clean(new DataView(bytes), head, bytes.byteLength);
       parts.push(new Blob([bytes]));
       found = true;

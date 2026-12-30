@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { camera } from "../camera.mjs";
 import { file, noAxe, ownerWithFeed, phone, problems, send, state, tab } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -34,7 +35,27 @@ test("a video comes in beside a photo", async () => {
 
 test("something that only claims to be a video is turned away", async () => {
   await me.getByTestId("import").first().setInputFiles([{ name: "x.mp4", mimeType: "video/mp4", buffer: Buffer.from("not a video") }]);
-  await expect(me.getByText(/One video couldn't be added/)).toBeVisible({ timeout: 15_000 });
+  await expect(me.getByText(/That video couldn't be read/)).toBeVisible({ timeout: 15_000 });
+});
+
+test("a digital camera's AVI is converted into something that plays", async () => {
+  await me.getByTestId("import").first().setInputFiles([{ name: "MVI_0042.AVI", mimeType: "", buffer: await camera("avi") }]);
+  await expect(me.getByText(/Converting your video/)).toBeVisible();
+  await expect(me.getByRole("button", { name: "Loose video" })).toHaveCount(2, { timeout: 40_000 });
+  const v = (await state(me)).photos[0];
+  expect(v).toMatchObject({ width: 320, height: 240 });
+  // Its colours are measured afterwards, like a synced photo's.
+  await expect.poll(async () => (await state(me)).photos[0].stats?.palette.length ?? 0, { timeout: 15_000 }).toBeGreaterThan(0);
+  if (phone()) { // Playwright's Chromium has no H.264, which is what it's converted to.
+    expect(await me.evaluate(async (src) => {
+      const e = Object.assign(document.createElement("video"), { muted: true, playsInline: true, src });
+      await e.play();
+      return e.videoWidth;
+    }, `/api/photos/${v.id}?size=video`)).toBe(320);
+  }
+  await send(me, { type: "deletePhotos", photoIds: [v.id] });
+  await me.reload();
+  await expect(me.getByRole("button", { name: "Loose video" })).toHaveCount(1);
 });
 
 test("it plays in the editor and the preview, with sound when asked", async () => {

@@ -2,7 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Every screen here is private and per-person, so nothing is cached at build time.
-  serverExternalPackages: ["@electric-sql/pglite", "sharp"],
+  serverExternalPackages: ["@electric-sql/pglite", "sharp", "ffmpeg-static"],
+  // The video converter is a program rather than code, so it has to be named to be sent along.
+  outputFileTracingIncludes: { "/api/photos/convert": ["./node_modules/ffmpeg-static/ffmpeg"] },
   // Keep the manifest link in the first HTML, where every phone looks for it.
   htmlLimitedBots: /.*/,
   turbopack: {
